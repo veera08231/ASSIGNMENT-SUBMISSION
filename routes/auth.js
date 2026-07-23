@@ -12,8 +12,8 @@ router.post('/student/login', async (req, res) => {
     if (!id || !password) return res.status(400).json({ error: 'ID and password required' });
 
     const rows = await db.query(
-      'SELECT * FROM users WHERE (email = ? OR register_no = ?) AND role = ?',
-      [id, id, 'student']
+      'SELECT * FROM users WHERE (email = $1 OR register_no = $1) AND role = $2',
+      [id, 'student']
     );
     const user = rows[0];
     if (!user) return res.status(401).json({ error: 'Invalid credentials' });
@@ -37,17 +37,17 @@ router.post('/student/signup', async (req, res) => {
     }
 
     // Check if exists
-    const exists = await db.query('SELECT id FROM users WHERE email = ? OR register_no = ?', [email, register_no]);
+    const exists = await db.query('SELECT id FROM users WHERE email = $1 OR register_no = $2', [email, register_no]);
     if (exists.length > 0) return res.status(409).json({ error: 'User already exists' });
 
     const password_hash = bcrypt.hashSync(password, 10);
     
     const result = await db.query(`
       INSERT INTO users (email, password_hash, role, register_no, name, department, year, section)
-      VALUES (?, ?, 'student', ?, ?, ?, ?, ?)
+      VALUES ($1, $2, 'student', $3, $4, $5, $6, $7) RETURNING id
     `, [email, password_hash, register_no, name, department || null, year ? Number(year) : null, section || null]);
     
-    const userId = result.insertId;
+    const userId = result[0].id;
     const token = jwt.sign({ id: userId, role: 'student' }, JWT_SECRET);
     res.status(201).json({ token, user: { id: userId, email, name, register_no, role: 'student' } });
   } catch (err) {
@@ -60,7 +60,7 @@ router.post('/staff/login', async (req, res) => {
     const { id, password } = req.body;
     if (!id || !password) return res.status(400).json({ error: 'ID and password required' });
 
-    const rows = await db.query('SELECT * FROM users WHERE email = ? AND role = ?', [id, 'staff']);
+    const rows = await db.query('SELECT * FROM users WHERE email = $1 AND role = $2', [id, 'staff']);
     const user = rows[0];
     if (!user) return res.status(401).json({ error: 'Invalid credentials' });
 
@@ -80,7 +80,7 @@ router.post('/mentor/login', async (req, res) => {
     const { id, password } = req.body;
     if (!id || !password) return res.status(400).json({ error: 'ID and password required' });
 
-    const rows = await db.query('SELECT * FROM users WHERE email = ? AND role = ?', [id, 'mentor']);
+    const rows = await db.query('SELECT * FROM users WHERE email = $1 AND role = $2', [id, 'mentor']);
     const user = rows[0];
     if (!user) return res.status(401).json({ error: 'Invalid credentials' });
 
@@ -100,7 +100,7 @@ router.get('/me', async (req, res) => {
   if (!authHeader?.startsWith('Bearer ')) return res.status(401).json({ error: 'No token' });
   try {
     const payload = jwt.verify(authHeader.slice(7), JWT_SECRET);
-    const rows = await db.query('SELECT id, email, name, register_no, role FROM users WHERE id = ?', [payload.id]);
+    const rows = await db.query('SELECT id, email, name, register_no, role FROM users WHERE id = $1', [payload.id]);
     const user = rows[0];
     if (!user) return res.status(401).json({ error: 'User not found' });
     res.json(user);

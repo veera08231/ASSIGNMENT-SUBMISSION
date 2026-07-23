@@ -32,8 +32,7 @@ router.post('/import', auth, staffOnly, async (req, res) => {
   if (!req.file || !req.file.path) return res.status(400).json({ error: 'No file uploaded' });
   const filePath = req.file.path;
   
-  const connection = await db.pool.getConnection();
-  await connection.beginTransaction();
+  const client = await db.pool.connect();
 
   try {
     const workbook = XLSX.readFile(filePath);
@@ -44,6 +43,8 @@ router.post('/import', auth, staffOnly, async (req, res) => {
     const cols = normalizeHeaders(rows[0]);
     const inserted = [];
     const skipped = [];
+
+    await client.query('BEGIN');
 
     for (let i = 0; i < rows.length; i++) {
        const row = rows[i];
@@ -58,24 +59,24 @@ router.post('/import', auth, staffOnly, async (req, res) => {
        const emailVal = email || (registerNo ? registerNo + '@college.edu' : null);
 
        try {
-         await connection.query(`
+         await client.query(`
            INSERT INTO users (email, password_hash, role, register_no, name, department, year, section)
-           VALUES (?, ?, 'student', ?, ?, ?, ?, ?)
+           VALUES ($1, $2, 'student', $3, $4, $5, $6, $7)
          `, [emailVal, hash(defaultPassword), registerNo, name, dept, year, sec]);
          inserted.push({ name, email: emailVal });
        } catch (err) {
-         skipped.push({ row: i + 2, reason: err.code === 'ER_DUP_ENTRY' ? 'Duplicate' : 'Error' });
+         skipped.push({ row: i + 2, reason: err.code === '23505' ? 'Duplicate' : 'Error' });
        }
     }
 
-    await connection.commit();
+    await client.query('COMMIT');
     res.json({ inserted: inserted.length, skipped: skipped.length, details: { inserted, skipped } });
   } catch (err) {
-    await connection.rollback();
+    await client.query('ROLLBACK');
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     res.status(500).json({ error: err.message });
   } finally {
-    connection.release();
+    client.release();
   }
 });
 
@@ -85,7 +86,7 @@ router.get('/', auth, staffOnly, async (req, res) => {
       SELECT s.id, s.name, s.email, s.register_no, s.department, s.year, s.section, s.points, s.mentor_id, m.name as mentor_name
       FROM users s
       LEFT JOIN users m ON s.mentor_id = m.id
-      WHERE s.role = "student" 
+      WHERE s.role = 'student' 
       ORDER BY s.year, s.name
     `);
     res.json(rows);
@@ -100,7 +101,7 @@ router.get('/my-mentees', auth, staffOnly, async (req, res) => {
     const rows = await db.query(`
       SELECT id, name, email, register_no, department, year, section, points 
       FROM users 
-      WHERE role = "student" AND mentor_id = ?
+      WHERE role = 'student' AND mentor_id = $1
       ORDER BY year, name
     `, [req.user.id]);
     res.json(rows);
@@ -111,7 +112,7 @@ router.get('/my-mentees', auth, staffOnly, async (req, res) => {
 
 router.post('/assign-mentee/:id', auth, staffOnly, async (req, res) => {
   try {
-    await db.query('UPDATE users SET mentor_id = ? WHERE id = ? AND role = "student"', [req.user.id, req.params.id]);
+    await db.pool.query('UPDATE users SET mentor_id = $1 WHERE id = $2 AND role = $3', [req.user.id, req.params.id, 'student']);
     res.json({ success: true, message: 'Student assigned as mentee' });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -120,7 +121,7 @@ router.post('/assign-mentee/:id', auth, staffOnly, async (req, res) => {
 
 router.post('/unassign-mentee/:id', auth, staffOnly, async (req, res) => {
   try {
-    await db.query('UPDATE users SET mentor_id = NULL WHERE id = ? AND mentor_id = ?', [req.params.id, req.user.id]);
+    await db.pool.query('UPDATE users SET mentor_id = NULL WHERE id = $1 AND mentor_id = $2', [req.params.id, req.user.id]);
     res.json({ success: true, message: 'Student unassigned' });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
@@ -129,7 +130,7 @@ router.post('/unassign-mentee/:id', auth, staffOnly, async (req, res) => {
 
 router.get('/:id', auth, staffOnly, async (req, res) => {
   try {
-    const rows = await db.query('SELECT id, email, name, register_no, department, year, section, points, created_at FROM users WHERE id = ?', [req.params.id]);
+    const rows = await db.query('SELECT id, email, name, register_no, department, year, section, points, created_at FROM users WHERE id = $1', [req.params.id]);
     if (rows.length === 0) return res.status(404).json({ error: 'Student not found' });
     res.json(rows[0]);
   } catch (err) {

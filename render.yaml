@@ -16,6 +16,8 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_NAME
-        sync: false
+        value: map
+      - key: DB_PORT
+        value: 5432
       - key: JWT_SECRET
         generateValue: true

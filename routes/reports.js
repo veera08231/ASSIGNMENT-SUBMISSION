@@ -21,14 +21,14 @@ router.get('/', auth, staffOnly, async (req, res) => {
     `;
     const params = [];
 
-    if (department) { sql += ' AND a.department = ?'; params.push(department); }
-    if (year) { sql += ' AND a.year = ?'; params.push(Number(year)); }
-    if (section) { sql += ' AND a.section = ?'; params.push(section); }
-    if (assignment) { sql += ' AND a.id = ?'; params.push(Number(assignment)); }
-    if (from) { sql += ' AND DATE(a.deadline) >= DATE(?)'; params.push(from); }
-    if (to) { sql += ' AND DATE(a.deadline) <= DATE(?)'; params.push(to); }
+    if (department) { sql += ` AND a.department = $${params.length + 1}`; params.push(department); }
+    if (year) { sql += ` AND a.year = $${params.length + 1}`; params.push(Number(year)); }
+    if (section) { sql += ` AND a.section = $${params.length + 1}`; params.push(section); }
+    if (assignment) { sql += ` AND a.id = $${params.length + 1}`; params.push(Number(assignment)); }
+    if (from) { sql += ` AND DATE(a.deadline) >= DATE($${params.length + 1})`; params.push(from); }
+    if (to) { sql += ` AND DATE(a.deadline) <= DATE($${params.length + 1})`; params.push(to); }
 
-    sql += ' GROUP BY a.id, a.title, a.subject, a.deadline ORDER BY a.deadline DESC';
+    sql += ` GROUP BY a.id, a.title, a.subject, a.deadline ORDER BY a.deadline DESC`;
 
     const rows = await db.query(sql, params);
     res.json(rows);
