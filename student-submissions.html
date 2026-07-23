@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submission Status - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <a href="student-dashboard.html">Dashboard</a>
+        <a href="student-assignments.html">View Assignments</a>
+        <a href="student-upload.html">Upload Assignment</a>
+        <a href="student-submissions.html" class="active">Submission Status</a>
+        <a href="project-feed.html">Project Feed</a>
+        <a href="student-profile.html">Student Profile</a>
+        <a href="notifications.html">Notifications</a>
+        <a href="index.html">Logout</a>
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>Submission Status</h1>
+          <p>View the review status and feedback for your submitted assignments.</p>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Assignment</th>
+                <th>Version</th>
+                <th>Submitted On</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="submissions-tbody">
+              <tr><td colspan="7" style="text-align: center;">Loading submissions...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    function badge(s) {
+      const label = s.toUpperCase();
+      return `<span class="badge badge-${s}">${label}</span>`;
+    }
+
+    function copyLink(uuid) {
+      const url = `${location.origin}/submission-view.html?id=${uuid}`;
+      navigator.clipboard.writeText(url).then(() => {
+        alert('Shareable link copied to clipboard!');
+      });
+    }
+
+    (async function() {
+      const tbody = document.getElementById('submissions-tbody');
+      try {
+        const list = await API.get('/api/submissions');
+        const rows = list.filter(s => s.submitted_at);
+        
+        if (rows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">You haven\'t submitted any assignments yet.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = rows.map(s => {
+          const statusBadge = `<span class="badge badge-${s.status}">${s.status.toUpperCase()}</span>`;
+          const viewLink = s.share_uuid ? `<a href="submission-view.html?id=${s.share_uuid}" class="btn btn-secondary btn-sm">View Details</a>` : '';
+          const previewBtn = s.file_path ? `<button onclick="previewFile('${s.file_path}', '${s.assignment_title}')" class="btn btn-primary btn-sm">Preview</button>` : '';
+
+          return `
+          <tr>
+            <td style="font-family: monospace; font-size: 11px;">${s.custom_id || '-'}</td>
+            <td><strong>${s.assignment_title}</strong><br><small style="color:var(--text-muted)">${s.subject}</small></td>
+            <td><span style="font-weight: 600;">v${s.version || 1}</span></td>
+            <td style="font-size: 13px;">${new Date(s.submitted_at).toLocaleString()}</td>
+            <td>${statusBadge}</td>
+            <td>
+              <div style="display: flex; gap: 5px;">
+                ${viewLink}
+                ${previewBtn}
+              </div>
+            </td>
+          </tr>`;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--status-late);">Error loading submissions.</td></tr>';
+      }
+    })();
+  </script>
+</body>
+</html>
+

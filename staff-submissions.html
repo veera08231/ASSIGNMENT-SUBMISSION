@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submission Management - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <!-- Links will be dynamically injected by main.js -->
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Staff Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header flex-between">
+          <div>
+            <h1>Submission Management</h1>
+            <p>Review student work and provide feedback</p>
+          </div>
+          <button id="duplicateBtn" class="btn btn-secondary" onclick="checkDuplicates()">🚩 Check Duplicates</button>
+        </div>
+
+        <div class="filters">
+          <div class="form-group" style="flex: 1; min-width: 200px;">
+            <label>Search Students/Assignments</label>
+            <input type="text" id="searchInput" class="form-control" placeholder="Name, Reg No, Title...">
+          </div>
+          <div class="form-group" style="width: 120px;">
+            <label>Year</label>
+            <select id="yearFilter" class="form-control">
+              <option value="all">All Years</option>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Filter Status</label>
+            <select id="statusFilter" class="form-control">
+              <option value="all">All Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+              <option value="resubmit">Resubmit</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Assignment</th>
+                <th>Version</th>
+                <th>Submitted Date</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="submissions-tbody">
+              <tr><td colspan="6" style="text-align: center;">Loading submissions...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    let allSubmissions = [];
+
+    function badge(s) {
+      const label = s.toUpperCase();
+      return `<span class="badge badge-${s}">${label}</span>`;
+    }
+
+    async function setStatus(id, status) {
+      try {
+        await API.patch('/api/submissions/' + id + '/status', { status });
+        showToast('Submission ' + status + '!', 'success');
+        fetchSubmissions();
+      } catch (e) { showToast(e.error || 'Failed to update status', 'error'); }
+    }
+
+    async function checkDuplicates() {
+      const btn = document.getElementById('duplicateBtn');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = 'Analyzing...';
+      try {
+        const rows = await API.get('/api/submissions/duplicates');
+        
+        if (rows.length === 0) {
+          showToast('No exact duplicates found using file content analysis.', 'info');
+          return;
+        }
+
+        // Create a simple modal for the report
+        const modalId = 'dupModal';
+        let modal = document.getElementById(modalId);
+        if (!modal) {
+          modal = document.createElement('div');
+          modal.id = modalId;
+          modal.className = 'modal';
+          modal.style.display = 'flex';
+          modal.style.position = 'fixed';
+          modal.style.zIndex = '1000';
+          modal.style.left = '0';
+          modal.style.top = '0';
+          modal.style.width = '100%';
+          modal.style.height = '100%';
+          modal.style.backgroundColor = 'rgba(0,0,0,0.5)';
+          modal.style.justifyContent = 'center';
+          modal.style.alignItems = 'center';
+          document.body.appendChild(modal);
+        }
+
+        const reportHtml = rows.map(r => `
+          <div style="border-bottom: 1px solid #eee; padding: 15px 0;">
+            <div style="color: var(--status-late); font-weight: bold; margin-bottom: 5px;">
+              Assignment: ${r.assignment_title}
+            </div>
+            <div style="font-size: 14px; margin-bottom: 5px;">
+              <strong>Students:</strong> ${r.student_names}
+            </div>
+            <div style="font-size: 12px; color: #666;">
+              <strong>Reg Nos:</strong> ${r.register_nos}
+            </div>
+            <div style="font-size: 11px; font-family: monospace; color: #999; margin-top: 5px;">
+              Hash: ${r.file_hash}
+            </div>
+          </div>
+        `).join('');
+
+        modal.innerHTML = `
+          <div style="background: white; padding: 30px; border-radius: 12px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; position: relative; box-shadow: 0 10px 25px rgba(0,0,0,0.2);">
+            <button onclick="document.getElementById('${modalId}').style.display='none'" style="position: absolute; right: 20px; top: 15px; border: none; background: none; font-size: 24px; cursor: pointer; color: #999;">&times;</button>
+            <h2 style="margin-top: 0; color: #333; display: flex; align-items: center; gap: 10px;">
+              <span>🚩 Duplicate Report</span>
+              <span style="font-size: 14px; font-weight: normal; background: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 4px;">${rows.length} cases found</span>
+            </h2>
+            <p style="color: #666; font-size: 14px; margin-bottom: 20px;">The following submissions contain identical file content (same byte-level data).</p>
+            <div style="background: #f9fafb; padding: 10px 20px; border-radius: 8px; border: 1px solid #e5e7eb;">
+              ${reportHtml}
+            </div>
+            <button onclick="document.getElementById('${modalId}').style.display='none'" class="btn btn-primary" style="margin-top: 25px; width: 100%;">Close Report</button>
+          </div>
+        `;
+        modal.style.display = 'flex';
+      } catch (e) {
+        showToast('Duplicate analysis failed. Ensure server is updated.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    async function showStudentInfo(studentId) {
+      try {
+        const s = await API.get('/api/students/' + studentId);
+        const modalId = 'studentInfoModal';
+        let modal = document.getElementById(modalId);
+        if (!modal) {
+          modal = document.createElement('div');
+          modal.id = modalId;
+          modal.className = 'modal';
+          Object.assign(modal.style, {
+            display: 'flex', position: 'fixed', zIndex: '1001', left: '0', top: '0',
+            width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.5)',
+            justifyContent: 'center', alignItems: 'center'
+          });
+          document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+          <div class="card animate-fade" style="width: 400px; padding: 2rem; position: relative;">
+            <button onclick="document.getElementById('${modalId}').style.display='none'" style="position: absolute; right: 15px; top: 15px; border: none; background: none; font-size: 20px; cursor: pointer;">&times;</button>
+            <h2 style="margin-top: 0;">Student Profile</h2>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 1.5rem;">
+              <div><strong>Name:</strong> ${s.name}</div>
+              <div><strong>Email:</strong> ${s.email}</div>
+              <div><strong>Register No:</strong> ${s.register_no}</div>
+              <div><strong>Department:</strong> ${s.department || 'N/A'}</div>
+              <div><strong>Year:</strong> ${s.year ? s.year + (s.year == 1 ? 'st' : s.year == 2 ? 'nd' : s.year == 3 ? 'rd' : 'th') + ' Year' : 'N/A'}</div>
+              <div><strong>Section:</strong> ${s.section || 'N/A'}</div>
+              <div><strong>Points:</strong> <span style="color: var(--primary); font-weight: bold;">${s.points}</span></div>
+              <div><strong>Joined:</strong> ${new Date(s.created_at).toLocaleDateString()}</div>
+            </div>
+            <button onclick="document.getElementById('${modalId}').style.display='none'" class="btn btn-primary" style="margin-top: 2rem; width: 100%;">Close</button>
+          </div>
+        `;
+        modal.style.display = 'flex';
+      } catch (e) {
+        showToast('Failed to load student info', 'error');
+      }
+    }
+
+    function renderSubmissions() {
+      const tbody = document.getElementById('submissions-tbody');
+      const query = (document.getElementById('searchInput').value || "").toLowerCase();
+      const filter = document.getElementById('statusFilter').value;
+      const yearFilter = document.getElementById('yearFilter').value;
+
+      const filtered = allSubmissions.filter(s => {
+        const matchesQuery = !query || 
+          (s.student_name || '').toLowerCase().includes(query) || 
+          (s.register_no || '').toLowerCase().includes(query) || 
+          (s.assignment_title || '').toLowerCase().includes(query) ||
+          (s.partners || '').toLowerCase().includes(query) ||
+          (s.custom_id || '').toLowerCase().includes(query);
+        
+        const matchesStatus = filter === 'all' || s.status === filter;
+        const matchesYear = yearFilter === 'all' || String(s.student_year) === yearFilter;
+        return matchesQuery && matchesStatus && matchesYear;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">No matching submissions found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(s => {
+        const date = s.submitted_at ? new Date(s.submitted_at).toLocaleString() : 'Not submitted';
+        const notes = s.notes ? `<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Note: ${s.notes}</div>` : '';
+        const previewBtn = s.file_path ? `<button onclick="previewFile('${s.file_path}', '${s.student_name} - ${s.assignment_title}')" class="btn btn-secondary btn-sm" style="font-size: 10px;">📄 Preview</button>` : '';
+        const videoLink = s.video_link ? `<a href="${s.video_link}" target="_blank" class="btn btn-secondary btn-sm" style="padding: 2px 6px; font-size: 10px; margin-left: 5px;">🎥 Video</a>` : '';
+        const partners = s.partners ? `<div style="font-size: 11px; color: var(--primary); font-weight: 500;">Group: ${s.partners}</div>` : '';
+        
+        const actions = `
+          <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+             <a href="submission-view.html?id=${s.share_uuid}" class="btn btn-secondary btn-sm" style="background: var(--primary); color: white;">Review</a>
+             <button class="btn btn-success btn-sm" style="font-size: 10px;" onclick="setStatus(${s.id}, 'accepted')">Accept</button>
+             <button class="btn btn-danger btn-sm" style="font-size: 10px;" onclick="setStatus(${s.id}, 'rejected')">Reject</button>
+             <button class="btn btn-warning btn-sm" style="font-size: 10px;" onclick="setStatus(${s.id}, 'resubmit')">Resubmit</button>
+          </div>
+        `;
+
+        return `
+          <tr data-id="${s.id}" class="animate-fade">
+            <td>
+              <div style="font-weight: 600; color: var(--primary); cursor: pointer;" onclick="showStudentInfo(${s.student_id})">${s.student_name || 'Unknown'}</div>
+              <div style="font-size: 11px; color: var(--text-muted); font-family: monospace;">${s.register_no || '-'}</div>
+              <div style="font-size: 10px; color: var(--text-muted);">Year: ${s.student_year || 'N/A'} | Sec: ${s.student_section || 'N/A'}</div>
+              ${partners}
+            </td>
+            <td>
+              <div style="font-weight: 600;">${s.assignment_title}</div>
+              <div style="font-size: 12px; display: flex; align-items: center; gap: 5px; margin-top: 4px;">${previewBtn} ${videoLink}</div>
+              ${notes}
+            </td>
+            <td><span style="font-weight: 600; font-family: monospace;">v${s.version || 1}</span></td>
+            <td style="font-size: 11px; color: var(--text-muted);">${date}</td>
+            <td>${badge(s.status)}</td>
+            <td>${actions}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function fetchSubmissions() {
+      try {
+        allSubmissions = await API.get('/api/submissions');
+        renderSubmissions();
+      } catch (err) {
+        document.getElementById('submissions-tbody').innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--status-late);">Failed to load submissions.</td></tr>`;
+      }
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderSubmissions);
+    document.getElementById('statusFilter').addEventListener('change', renderSubmissions);
+    document.getElementById('yearFilter').addEventListener('change', renderSubmissions);
+
+    fetchSubmissions();
+  </script>
+</body>
+</html>
+

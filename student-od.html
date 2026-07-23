@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student OD Management - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <style>
+    .od-tabs { display: flex; gap: 1rem; margin-bottom: 2rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.5rem; }
+    .od-tab { padding: 0.5rem 1rem; cursor: pointer; border-radius: 8px; font-weight: 500; transition: all 0.3s; }
+    .od-tab.active { background: var(--primary); color: white; }
+    
+    .status-badge { padding: 0.25rem 0.75rem; border-radius: 50px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-approved { background: #d1fae5; color: #065f46; }
+    .status-rejected { background: #fee2e2; color: #991b1b; }
+    
+    .od-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); border-radius: 12px; border: 1px solid rgba(229, 231, 235, 0.5); padding: 1.5rem; margin-bottom: 1rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    .od-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; }
+    .od-event { font-size: 18px; font-weight: 700; color: #1f2937; }
+    .od-dates { font-size: 13px; color: #6b7280; display: flex; align-items: center; gap: 0.5rem; }
+    .od-reason { font-size: 14px; color: #4b5563; margin: 1rem 0; line-height: 1.5; }
+    .od-proof { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 13px; color: var(--primary); font-weight: 600; text-decoration: none; padding: 0.4rem 0.8rem; background: #eff6ff; border-radius: 6px; }
+    .od-feedback { margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed #e5e7eb; font-size: 13px; color: #991b1b; }
+    
+    .form-grid-od { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 640px) { .form-grid-od { grid-template-columns: 1fr; } }
+  </style>
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar"></aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <span>OD System</span>
+        <div class="user-info" id="userInfo"></div>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>On-Duty Management</h1>
+          <p>Submit and track your academic On-Duty requests.</p>
+        </div>
+
+        <div class="od-tabs">
+          <div class="od-tab active" data-tab="status">Status & History</div>
+          <div class="od-tab" data-tab="submit">Submit New Request</div>
+        </div>
+
+        <!-- Status Tab -->
+        <div id="tab-status" class="tab-content">
+          <div id="odList">
+            <div class="text-center" style="padding: 3rem;">Loading OD history...</div>
+          </div>
+        </div>
+
+        <!-- Submit Tab -->
+        <div id="tab-submit" class="tab-content" style="display: none;">
+          <div class="card" style="max-width: 800px;">
+            <form id="odForm">
+              <div class="form-group">
+                <label for="event_name">Event Name</label>
+                <input type="text" id="event_name" class="form-control" placeholder="e.g. Inter-College Hackathon at KIOT" required>
+              </div>
+
+              <div class="form-grid-od">
+                <div class="form-group">
+                  <label for="from_date">From Date</label>
+                  <input type="date" id="from_date" class="form-control" required>
+                </div>
+                <div class="form-group">
+                  <label for="to_date">To Date</label>
+                  <input type="date" id="to_date" class="form-control" required>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="reason">Reason / Description</label>
+                <textarea id="reason" class="form-control" style="min-height: 100px;" placeholder="Explain why you are requesting OD..." required></textarea>
+              </div>
+
+              <div class="form-grid-od">
+                <div class="form-group">
+                  <label for="proof_link">Proof Link (optional)</label>
+                  <input type="url" id="proof_link" class="form-control" placeholder="e.g. https://event-link.com">
+                </div>
+                <div class="form-group">
+                  <label for="proof">Upload Proof (optional)</label>
+                  <input type="file" id="proof" class="form-control" accept="image/*,.pdf,.doc,.docx">
+                </div>
+              </div>
+
+              <button type="submit" id="submitBtn" class="btn btn-primary" style="width: 100%; padding: 12px; margin-top: 1rem;">Submit OD Request</button>
+            </form>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    // Tab switching
+    const tabs = document.querySelectorAll('.od-tab');
+    const tabContents = document.querySelectorAll('.tab-content');
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        tabs.forEach(t => t.classList.remove('active'));
+        tabContents.forEach(c => c.style.display = 'none');
+        tab.classList.add('active');
+        document.getElementById(`tab-${tab.dataset.tab}`).style.display = 'block';
+        if (tab.dataset.tab === 'status') fetchODs();
+      });
+    });
+
+    // Sidebar and User Info (simplified)
+    document.getElementById('userInfo').innerHTML = `<span>${API.getUser().name} (${API.getUser().register_no})</span>`;
+
+    // Fetch and display ODs
+    async function fetchODs() {
+      try {
+        const ods = await API.get('/api/od/my-requests');
+        const list = document.getElementById('odList');
+        if (ods.length === 0) {
+          list.innerHTML = '<div class="text-center" style="padding: 3rem;">No OD requests found.</div>';
+          return;
+        }
+        list.innerHTML = ods.map(od => `
+          <div class="od-card">
+            <div class="od-header">
+              <div>
+                <div class="od-event">${od.event_name}</div>
+                <div class="od-dates">
+                  <span>📅 From: ${new Date(od.from_date).toLocaleDateString()}</span>
+                  <span>➜</span>
+                  <span>📅 To: ${new Date(od.to_date).toLocaleDateString()}</span>
+                </div>
+              </div>
+              <span class="status-badge status-${od.status}">${od.status}</span>
+            </div>
+            <div class="od-reason">${od.reason}</div>
+            <div style="display: flex; gap: 10px;">
+              ${od.proof_link ? `<a href="${od.proof_link}" target="_blank" class="od-proof">🔗 Proof Link</a>` : ''}
+              ${od.proof_file ? `<a href="${od.proof_file}" target="_blank" class="od-proof">📄 Attached File</a>` : ''}
+            </div>
+            ${od.feedback ? `<div class="od-feedback"><strong>Staff Feedback:</strong> ${od.feedback}</div>` : ''}
+          </div>
+        `).join('');
+      } catch (err) {
+        document.getElementById('odList').innerHTML = '<div class="text-center" style="padding: 3rem; color: red;">Failed to load history.</div>';
+      }
+    }
+
+    // Submit form
+    document.getElementById('odForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Submitting...';
+
+      const fd = new FormData();
+      fd.append('event_name', document.getElementById('event_name').value);
+      fd.append('from_date', document.getElementById('from_date').value);
+      fd.append('to_date', document.getElementById('to_date').value);
+      fd.append('reason', document.getElementById('reason').value);
+      fd.append('proof_link', document.getElementById('proof_link').value);
+      
+      const fileInput = document.getElementById('proof');
+      if (fileInput.files[0]) fd.append('proof', fileInput.files[0]);
+
+      try {
+        await API.post('/api/od/submit', fd, true);
+        alert('OD Request submitted successfully!');
+        document.getElementById('odForm').reset();
+        document.querySelector('[data-tab="status"]').click();
+      } catch (err) {
+        alert(err.error || 'Failed to submit request');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Submit OD Request';
+      }
+    });
+
+    // Initial load
+    fetchODs();
+  </script>
+</body>
+</html>
+

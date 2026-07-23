@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar"></aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+        <div class="topbar-actions" style="margin-left: auto; display: flex; align-items: center; gap: 1rem;">
+          <div class="notif-wrapper" style="position: relative; cursor: pointer;">
+            <span style="font-size: 1.2rem;">🔔</span>
+            <span id="notif-badge" class="badge badge-late" style="position: absolute; top: -5px; right: -5px; padding: 2px 5px; font-size: 10px; display: none;">0</span>
+            <div id="notif-dropdown" class="card" style="position: absolute; top: 100%; right: 0; width: 300px; z-index: 1000; display: none; padding: 0.5rem; max-height: 400px; overflow-y: auto;">
+              <div class="card-title" style="font-size: 0.9rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">Notifications</div>
+              <div id="notif-list" style="font-size: 0.8rem;"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+      <main class="content">
+        <div id="alert-banner" class="alert-banner" style="display: none;">
+          <span class="alert-icon">⚠️</span>
+          You have <span id="pending-count-alert">0</span> pending assignments! Please submit them before the deadline.
+        </div>
+
+        <div class="page-header flex-between">
+          <div>
+            <h1>Dashboard</h1>
+            <p>Welcome back, <span id="user-name-display">Student</span>!</p>
+          </div>
+          <div class="quick-actions" style="margin-top: 0;">
+            <a href="student-upload.html" class="btn btn-primary">Submit Assignment</a>
+            <a href="student-od.html" class="btn btn-secondary">Request OD</a>
+          </div>
+        </div>
+
+        <!-- Weekly Summary -->
+        <div class="card-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 1.5rem;">
+          <div class="card" style="padding: 1rem; border-left: 4px solid var(--primary);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Submitted (Weekly)</div>
+            <div class="card-value" id="week-submitted">0</div>
+          </div>
+          <div class="card" style="padding: 1rem; border-left: 4px solid var(--status-pending);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Pending (Weekly)</div>
+            <div class="card-value" id="week-pending">0</div>
+          </div>
+          <div class="card" style="padding: 1rem; border-left: 4px solid var(--status-submitted);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">OD Approved</div>
+            <div class="card-value" id="od-total">0</div>
+          </div>
+          <div class="card" style="padding: 1rem; border-left: 4px solid #F59E0B;">
+            <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Current Rank</div>
+            <div class="card-value" id="user-rank"># -</div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
+          <div class="card animate-fade">
+            <div class="flex-between">
+              <div class="card-title">My Score & Rank</div>
+              <div class="badge" id="smart-status">On Track</div>
+            </div>
+            <div style="display: flex; align-items: baseline; gap: 0.5rem; margin-top: 1rem;">
+               <div class="card-value" style="font-size: 3rem;" id="user-points">0</div>
+               <div style="font-weight: 600; color: var(--text-muted);">Points</div>
+            </div>
+            <div id="user-badges" style="margin-top: 1rem; display: flex; gap: 8px; flex-wrap: wrap;">
+               <!-- Badges will be injected here -->
+            </div>
+            <div class="progress-container" style="margin-top: 1.5rem;">
+              <div class="progress-bar" id="performance-bar" style="width: 0%;"></div>
+            </div>
+            <div style="margin-top: 0.5rem; font-size: 0.85rem; color: var(--text-muted);">
+              Performance Status: <strong id="performance-badge">Average</strong>
+            </div>
+          </div>
+          
+          <div class="card animate-fade">
+            <div class="card-title">Leaderboard (Top 5)</div>
+            <div id="leaderboard-list" style="margin-top: 1rem;">
+               <div style="text-align: center; color: var(--text-muted);">Loading rankers...</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1.2fr; gap: 1.5rem; margin-bottom: 2rem;">
+          <div class="card animate-fade">
+            <div class="card-title">Pending Deadlines</div>
+            <div class="table-responsive" style="margin-top: 1rem;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Assignment</th>
+                    <th>Deadline</th>
+                    <th>Time Left</th>
+                  </tr>
+                </thead>
+                <tbody id="deadline-tbody">
+                  <tr><td colspan="3" style="text-align: center; color: var(--text-muted);">Loading pending assignments...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card animate-fade">
+            <div class="card-title">Live Activity Feed</div>
+            <div id="activity-feed" style="margin-top: 1rem; display: flex; flex-direction: column; gap: 12px; max-height: 400px; overflow-y: auto; padding-right: 5px;">
+               <div style="text-align: center; color: var(--text-muted);">Tuning into live activity...</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr; margin-bottom: 2rem;">
+           <div class="card animate-fade">
+            <div class="card-title">Notice Board</div>
+            <div id="notice-board" style="margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
+               <div style="text-align: center; color: var(--text-muted);">No recent announcements.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Submission Status Grid -->
+        <div class="card-grid" id="dashboard-cards" style="margin-bottom: 2rem;">
+          <div class="card animate-fade"><div class="card-title">Total Assignments</div><div class="card-value" id="val-total">0</div></div>
+          <div class="card animate-fade"><div class="card-title">Submitted</div><div class="card-value" id="val-submitted">0</div></div>
+          <div class="card animate-fade"><div class="card-title">Pending</div><div class="card-value" id="val-pending">0</div></div>
+          <div class="card animate-fade"><div class="card-title">Late Submissions</div><div class="card-value" style="color: var(--status-late)" id="val-late">0</div></div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    (async function() {
+      try {
+        const [d, interactionData, activityData] = await Promise.all([
+          API.get('/api/dashboard/student'),
+          API.get('/api/interactions/gamification'),
+          API.get('/api/interactions/activity')
+        ]);
+        
+        // Basic Info
+        document.getElementById('user-name-display').textContent = API.getUser().name;
+        
+        // Count Up Stats
+        animateCount(document.getElementById('user-points'), interactionData.points || 0);
+        animateCount(document.getElementById('val-total'), d.total);
+        animateCount(document.getElementById('val-submitted'), d.submitted);
+        animateCount(document.getElementById('val-pending'), d.pending);
+        animateCount(document.getElementById('val-late'), d.late);
+        animateCount(document.getElementById('week-submitted'), d.weekly.submitted);
+        animateCount(document.getElementById('week-pending'), d.weekly.pending);
+        animateCount(document.getElementById('od-total'), d.posts.approved);
+
+        document.getElementById('user-rank').textContent = '#' + (d.rank || '-');
+        
+        // Badges
+        const bc = document.getElementById('user-badges');
+        bc.innerHTML = interactionData.badges.length ? interactionData.badges.map(b => `
+          <div class="badge badge-submitted animate-bounce" title="Earned: ${b}">${b}</div>
+        `).join('') : '<small style="color:var(--text-muted)">No badges yet. Keep submitting!</small>';
+
+        // Performance & Smart Status
+        document.getElementById('performance-bar').style.width = d.performancePerc + '%';
+        const badge = document.getElementById('performance-badge');
+        badge.textContent = d.performanceStatus;
+        
+        const smart = document.getElementById('smart-status');
+        smart.textContent = d.smartStatus;
+        smart.className = 'badge ' + (d.smartStatus === 'On Track' ? 'badge-submitted' : 'badge-late');
+
+        // Leaderboard
+        const lb = document.getElementById('leaderboard-list');
+        lb.innerHTML = d.leaderboard.length ? d.leaderboard.map((u, i) => `
+          <div style="display: flex; justify-content: space-between; padding: 0.8rem 0; border-bottom: 1px solid var(--border);" class="animate-fade">
+            <span>${i+1}. <strong>${u.name}</strong> <small style="color:var(--text-muted)">(${u.register_no})</small></span>
+            <span style="font-weight: bold; color: var(--primary);">${u.points} pts</span>
+          </div>
+        `).join('') : '<div style="text-align: center; color: var(--text-muted);">No data yet</div>';
+
+        // Activity Feed
+        const af = document.getElementById('activity-feed');
+        af.innerHTML = activityData.length ? activityData.map(a => `
+          <div class="notif-item animate-fade" style="border-radius: var(--radius-sm); margin-bottom: 4px; border: 1px solid var(--border);">
+            <div class="notif-content"><strong>${a.user_name}</strong> ${a.action}</div>
+            <div class="notif-time">${new Date(a.created_at).toLocaleString()}</div>
+          </div>
+        `).join('') : '<div style="text-align: center; color: var(--text-muted);">No activity yet.</div>';
+
+        // Notice Board
+        const nb = document.getElementById('notice-board');
+        nb.innerHTML = d.notices.length ? d.notices.map(n => `
+          <div style="background: white; padding: 1.25rem; border-radius: var(--radius); border-left: 4px solid var(--primary); box-shadow: var(--shadow-sm);" class="animate-fade">
+            <div style="font-weight: 800; font-size: 1rem; color: var(--primary);">${n.title}</div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin: 4px 0 10px 0;">${new Date(n.created_at).toLocaleDateString()}</div>
+            <div style="font-size: 0.9rem; line-height: 1.5;">${n.content}</div>
+          </div>
+        `).join('') : '<div style="text-align: center; color: var(--text-muted);">No recent announcements.</div>';
+
+        // Alerts
+        if (d.pending > 0) {
+          document.getElementById('alert-banner').style.display = 'block';
+          document.getElementById('pending-count-alert').textContent = d.pending;
+          if (document.readyState === 'complete') showToast(`You have ${d.pending} pending assignments!`, 'info');
+        }
+
+        // Pending Table
+        const tbody = document.getElementById('deadline-tbody');
+        tbody.innerHTML = d.pendingList.length ? d.pendingList.map(a => {
+            const daysLeft = a.daysLeft;
+            let timeStyle = '';
+            if (daysLeft < 0) timeStyle = 'color: var(--status-late);';
+            else if (daysLeft <= 2) timeStyle = 'color: var(--status-pending); font-weight: bold;';
+
+            return `
+              <tr class="animate-fade">
+                <td><strong>${a.title}</strong></td>
+                <td>${new Date(a.deadline).toLocaleDateString()}</td>
+                <td><span style="${timeStyle}">${daysLeft < 0 ? Math.abs(daysLeft) + ' days late' : daysLeft + ' days left'}</span></td>
+              </tr>
+            `;
+        }).join('') : '<tr><td colspan="3" style="text-align: center; color: var(--status-submitted);">All caught up!</td></tr>';
+
+      } catch (e) {
+        console.error(e);
+        if (typeof showToast === 'function') showToast('Failed to load dashboard data', 'error');
+      }
+    })();
+
+    // Notifications Logic
+    const notifWrapper = document.querySelector('.notif-wrapper');
+    const notifDropdown = document.getElementById('notif-dropdown');
+    const notifBadge = document.getElementById('notif-badge');
+    const notifList = document.getElementById('notif-list');
+
+    notifWrapper.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const isVisible = notifDropdown.style.display === 'block';
+      notifDropdown.style.display = isVisible ? 'none' : 'block';
+      
+      if (!isVisible) {
+        const items = await API.get('/api/notifications');
+        notifList.innerHTML = items.length ? items.map(n => `
+          <div style="padding: 0.75rem; border-bottom: 1px solid var(--border); ${n.is_read ? '' : 'background: rgba(99,102,241,0.05)'}">
+            <div style="font-weight: 500;">${n.text}</div>
+            <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">${new Date(n.created_at || Date.now()).toLocaleString()}</div>
+          </div>
+        `).join('') : '<div style="padding: 1rem; text-align: center;">No notifications</div>';
+        
+        notifBadge.style.display = 'none';
+      }
+    });
+
+    document.addEventListener('click', () => notifDropdown.style.display = 'none');
+
+    // Initial check for unread notifications
+    (async () => {
+      const items = await API.get('/api/notifications');
+      const unread = items.filter(n => !n.is_read).length;
+      if (unread > 0) {
+        notifBadge.textContent = unread;
+        notifBadge.style.display = 'block';
+      }
+    })();
+  </script>
+</body>
+</html>
+

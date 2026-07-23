@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Approvals - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <style>
+    .approval-card { margin-bottom: 1.5rem; transition: transform 0.2s; }
+    .approval-card:hover { transform: translateY(-3px); }
+    .review-actions { display: flex; gap: 0.5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+    .filter-bar { display: flex; gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap; align-items: flex-end; }
+    .feedback-input { width: 100%; margin-top: 0.5rem; }
+  </style>
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <!-- Links will be dynamically injected by main.js -->
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Staff Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>OD / Project Approvals</h1>
+          <p>Review and manage student OD requests and project posts</p>
+        </div>
+
+        <div class="filter-bar">
+          <div class="form-group" style="flex: 1; min-width: 250px; margin-bottom: 0;">
+            <label>Search Student or Post</label>
+            <input type="text" id="search-input" class="form-control" placeholder="Search name, title...">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Internal Type</label>
+            <select id="type-filter" class="form-control">
+              <option value="">All Types</option>
+              <option value="Project">Project</option>
+              <option value="OD">OD Request</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label>Status</label>
+            <select id="status-filter" class="form-control">
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="resubmit">Resubmit</option>
+              <option value="">All Statuses</option>
+            </select>
+          </div>
+          <button id="apply-filters" class="btn btn-primary">Apply</button>
+        </div>
+
+        <div id="approvals-list">
+          <div class="card" style="text-align: center; padding: 3rem; color: var(--text-muted);">
+            Loading requests...
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    const listEl = document.getElementById('approvals-list');
+    const searchInp = document.getElementById('search-input');
+    const typeFilt = document.getElementById('type-filter');
+    const statFilt = document.getElementById('status-filter');
+
+    async function fetchApprovals() {
+      try {
+        const q = searchInp.value;
+        const type = typeFilt.value;
+        const status = statFilt.value;
+        
+        let url = `/api/projects?1=1`;
+        if (q) url += `&q=${encodeURIComponent(q)}`;
+        if (type) url += `&type=${type}`;
+        if (status) url += `&status=${status}`;
+
+        const data = await API.get(url);
+        renderList(data);
+      } catch (err) {
+        listEl.innerHTML = `<div class="card" style="color: var(--status-late)">Error loading approvals: ${err.error || 'Server error'}</div>`;
+      }
+    }
+
+    function renderList(items) {
+      if (!items.length) {
+        listEl.innerHTML = `<div class="card" style="text-align: center; padding: 3rem; color: var(--text-muted);">No posts found matching the criteria.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = items.map(item => `
+        <div class="card approval-card animate-fade" id="post-${item.id}">
+          <div class="flex-between">
+            <div>
+              <span class="badge badge-${item.type === 'OD' ? 'late' : 'submitted'}" style="margin-bottom: 0.5rem;">${item.type}</span>
+              <span class="badge badge-${item.status}">${item.status.toUpperCase()}</span>
+              <h3 style="margin: 0.25rem 0;">${item.title}</h3>
+              <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 0.5rem;">By <strong>${item.student_name}</strong> (${item.register_no}) &bull; v${item.version}</p>
+            </div>
+            <div style="text-align: right; color: var(--text-muted); font-size: 12px;">
+              ${new Date(item.updated_at || item.created_at).toLocaleString()}
+            </div>
+          </div>
+          
+          <p style="margin: 1rem 0; line-height: 1.5; color: var(--text);">${item.description || 'No description provided.'}</p>
+          
+          ${item.link ? `
+            <div style="display: flex; gap: 8px; margin-bottom: 1rem;">
+               <a href="${item.link}" target="_blank" class="btn btn-secondary btn-sm">View Link ↗</a>
+               ${item.link.match(/\.(jpg|jpeg|png|gif|pdf)$/i) ? `<button onclick="previewFile('${item.link}', 'Post Attachment')" class="btn btn-secondary btn-sm">Preview</button>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="review-panel" style="background: rgba(var(--primary-rgb), 0.02); padding: 1rem; border-radius: 8px; border: 1px solid var(--border);">
+            <label style="font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Staff Review Feedback</label>
+            <textarea class="form-control feedback-input" id="feedback-${item.id}" placeholder="Explain approval/rejection reason..." style="margin-bottom: 1rem;">${item.feedback || ''}</textarea>
+            <div class="review-actions">
+              <button onclick="updateStatus(${item.id}, 'approved', this)" class="btn btn-primary btn-sm">Approve</button>
+              <button onclick="updateStatus(${item.id}, 'resubmit', this)" class="btn btn-secondary btn-sm" style="color: var(--status-pending);">Request Changes</button>
+              <button onclick="updateStatus(${item.id}, 'rejected', this)" class="btn btn-secondary btn-sm" style="color: var(--status-late);">Reject</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function updateStatus(id, newStatus, btn) {
+      const feedback = document.getElementById(`feedback-${id}`).value;
+      const originalText = btn.textContent;
+      
+      try {
+        btn.disabled = true;
+        btn.textContent = '...';
+        await API.patch(`/api/projects/${id}/status`, { status: newStatus, feedback });
+        
+        showToast(`Post ${newStatus.toUpperCase()}!`, 'success');
+        
+        const card = document.getElementById(`post-${id}`);
+        card.style.opacity = '0.5';
+        card.style.transform = 'scale(0.98)';
+        setTimeout(() => fetchApprovals(), 400);
+      } catch (err) {
+        showToast(err.error || 'Failed to update status', 'error');
+      } finally {
+        if(btn) {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      }
+    }
+
+    document.getElementById('apply-filters').addEventListener('click', fetchApprovals);
+    searchInp.addEventListener('keypress', (e) => { if (e.key === 'Enter') fetchApprovals(); });
+
+    fetchApprovals();
+  </script>
+</body>
+</html>
+

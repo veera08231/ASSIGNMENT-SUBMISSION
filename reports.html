@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytics & Reports - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <!-- Links will be dynamically injected by main.js -->
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Staff Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header flex-between">
+          <div>
+            <h1>Analytics & Reports</h1>
+            <p>Generate detailed insights into assignment performance and completion rates.</p>
+          </div>
+          <button type="button" id="btn-export" class="btn btn-secondary">📥 Export CSV</button>
+        </div>
+
+        <div class="card" style="margin-bottom: 1.5rem;">
+          <div class="card-title" style="margin-bottom: 1rem;">Filter Analytics</div>
+          <div class="filters">
+            <div class="form-group" style="flex: 1; min-width: 150px;">
+              <label for="dept">Department</label>
+              <select id="dept" class="form-control">
+                <option value="">All Departments</option>
+                <option value="CSE">Computer Science</option>
+                <option value="ECE">Electronics</option>
+                <option value="MECH">Mechanical</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex: 1; min-width: 120px;">
+              <label for="year">Year</label>
+              <select id="year" class="form-control">
+                <option value="">All Years</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex: 1; min-width: 120px;">
+              <label for="section">Section</label>
+              <select id="section" class="form-control">
+                <option value="">All Sections</option>
+                <option value="A">Section A</option>
+                <option value="B">Section B</option>
+                <option value="C">Section C</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex: 2; min-width: 200px;">
+              <label for="assignment">Specific Assignment</label>
+              <select id="assignment" class="form-control">
+                <option value="">All Assignments</option>
+              </select>
+            </div>
+          </div>
+          <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+            <button type="button" id="btn-generate" class="btn btn-primary">Apply Filters</button>
+            <button type="button" id="btn-reset" class="btn btn-secondary">Reset</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom: 1rem;">Performance Summary</div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Assignment</th>
+                  <th>Subject</th>
+                  <th style="text-align: center;">Total Students</th>
+                  <th style="text-align: center;">Accepted</th>
+                  <th style="text-align: center;">Pending Review</th>
+                  <th style="text-align: center;">Late / Overdue</th>
+                  <th style="text-align: center;">Completion %</th>
+                </tr>
+              </thead>
+              <tbody id="report-tbody">
+                <tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Loading initial report...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    (async function() {
+      // Load assignments for filter dropdown
+      try {
+        const assigns = await API.get('/api/assignments');
+        const sel = document.getElementById('assignment');
+        assigns.forEach(a => {
+          const o = document.createElement('option');
+          o.value = a.id;
+          o.textContent = a.title;
+          sel.appendChild(o);
+        });
+      } catch (e) { console.error('Failed to load assignments filter', e); }
+
+      document.getElementById('btn-generate').addEventListener('click', loadReport);
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        ['dept', 'year', 'section', 'assignment'].forEach(id => document.getElementById(id).value = '');
+        loadReport();
+      });
+
+      document.getElementById('btn-export').addEventListener('click', function() {
+        const rows = document.querySelectorAll('#report-tbody tr');
+        if (rows.length === 0 || rows[0].cells.length < 5) return alert('No data to export.');
+        
+        let csv = 'Assignment,Subject,Total,Accepted,Pending,Late,CompletionPerc\n';
+        rows.forEach(r => {
+          const c = r.cells;
+          if (c.length < 6) return;
+          csv += `"${c[0].textContent}","${c[1].textContent}",${c[2].textContent},${c[3].textContent},${c[4].textContent},${c[5].textContent},${c[6].textContent.replace('%','')}\n`;
+        });
+        
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `beta_report_${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      async function loadReport() {
+        const q = new URLSearchParams();
+        ['dept', 'year', 'section', 'assignment'].forEach(k => {
+          const v = document.getElementById(k).value;
+          if (v) q.set(k, v);
+        });
+
+        const tbody = document.getElementById('report-tbody');
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">Updating report...</td></tr>';
+
+        try {
+          const list = await API.get('/api/reports?' + q.toString());
+          if (list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2rem;">No data matching these filters.</td></tr>';
+            return;
+          }
+
+          tbody.innerHTML = list.map(r => {
+            const total = r.total || 0;
+            const accepted = r.accepted || 0;
+            const perc = total > 0 ? Math.round((accepted / total) * 100) : 0;
+            
+            return `
+              <tr>
+                <td><strong>${r.title}</strong></td>
+                <td>${r.subject}</td>
+                <td style="text-align: center; font-weight: 600;">${total}</td>
+                <td style="text-align: center; color: var(--status-submitted); font-weight: 600;">${accepted}</td>
+                <td style="text-align: center; color: var(--status-pending); font-weight: 600;">${r.pending || 0}</td>
+                <td style="text-align: center; color: var(--status-late); font-weight: 600;">${r.late || 0}</td>
+                <td style="text-align: center;">
+                  <div style="font-weight: 700; color: var(--primary);">${perc}%</div>
+                  <div class="progress-container" style="height: 6px; margin-top: 4px;">
+                    <div class="progress-bar" style="width: ${perc}%"></div>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        } catch (e) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--status-late); padding: 2rem;">Failed to load report data.</td></tr>';
+        }
+      }
+
+      // Initial load
+      loadReport();
+    })();
+  </script>
+</body>
+</html>
+

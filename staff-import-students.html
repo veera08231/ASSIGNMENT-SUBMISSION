@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Import Students - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <!-- Links will be dynamically injected by main.js -->
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Staff Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>Import Students</h1>
+          <p>Bulk add students to the BETA system from Excel or CSV files.</p>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 2rem;">
+          <div>
+            <div class="card">
+              <div class="card-title" style="margin-bottom: 1rem;">Upload Student List</div>
+              <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 1.5rem;">
+                Supported formats: <strong>.xlsx, .csv</strong><br>
+                Required columns: <strong>Name</strong>, <strong>Email</strong> (or Register No).<br>
+                Optional columns: Register No, Department, Year, Section.
+              </p>
+              
+              <form id="import-form">
+                <div class="form-group">
+                  <label for="file">Excel / CSV File</label>
+                  <input type="file" id="file" name="file" class="form-control" accept=".xlsx,.xls,.csv" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="btn-submit" style="width: 100%;">Import Students</button>
+              </form>
+            </div>
+
+            <div class="card" id="result-card" style="margin-top: 1.5rem; display: none;">
+              <div class="card-title">Import Status</div>
+              <div id="result-text" style="font-size: 14px; margin-top: 8px;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="card">
+              <div class="card-title" style="margin-bottom: 1rem;">Template Download</div>
+              <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 1.25rem;">
+                Download our standardized template to ensure correct data formatting before uploading.
+              </p>
+              <button id="btn-template" class="btn btn-secondary" style="width: 100%;">
+                <span>📥 Download Template (.xlsx)</span>
+              </button>
+            </div>
+            
+            <div class="card" style="margin-top: 1.5rem;">
+              <div class="card-title">Help & Instructions</div>
+              <ul style="font-size: 13px; color: var(--text-muted); padding-left: 1.25rem; margin-top: 8px;">
+                <li style="margin-bottom: 5px;">Ensure all emails are unique.</li>
+                <li style="margin-bottom: 5px;">Register numbers must match the college records.</li>
+                <li style="margin-bottom: 5px;">Duplicate entries will be skipped automatically.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    const templateBtn = document.getElementById('btn-template');
+    const importForm = document.getElementById('import-form');
+    const fileInput = document.getElementById('file');
+    const submitBtn = document.getElementById('btn-submit');
+    const resultCard = document.getElementById('result-card');
+    const resultText = document.getElementById('result-text');
+
+    templateBtn.addEventListener('click', async () => {
+      try {
+        const token = API.getToken();
+        const response = await fetch(API.BASE + '/api/students/template', { 
+          headers: { 'Authorization': 'Bearer ' + token } 
+        });
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'beta_students_template.xlsx';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert('Failed to download template. Please try again.');
+      }
+    });
+
+    importForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      if (!fileInput.files[0]) return alert('Please select a file to import.');
+
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Importing...';
+      resultCard.style.display = 'none';
+
+      try {
+        const res = await API.post('/api/students/import', fd, true);
+        resultCard.style.display = 'block';
+        
+        resultText.innerHTML = `
+          <div style="color: var(--status-submitted); font-weight: 600;">Import successful!</div>
+          <div style="margin-top: 4px;">Students added: <strong>${res.inserted}</strong></div>
+          <div style="margin-top: 2px;">Entries skipped: <strong>${res.skipped}</strong></div>
+        `;
+        
+        if (res.skipped > 0 && res.details && res.details.skipped.length) {
+          const details = res.details.skipped.map(s => `Row ${s.row}: ${s.reason}`).join('<br>');
+          resultText.innerHTML += `<div style="margin-top: 8px; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 8px;">${details}</div>`;
+        }
+        
+        fileInput.value = '';
+      } catch (err) {
+        alert('Import failed: ' + (err.error || 'Server error during processing.'));
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Import Students';
+      }
+    });
+  </script>
+</body>
+</html>
+

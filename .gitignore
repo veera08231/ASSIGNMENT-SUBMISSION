@@ -1,0 +1,8 @@
+node_modules/
+db/beta.db
+uploads/*
+!uploads/.gitkeep
+*.log
+.vscode/
+dist/
+raja-project/dist/

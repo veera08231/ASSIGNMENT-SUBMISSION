@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Directory - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <!-- Links will be dynamically injected by main.js -->
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Staff Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header flex-between">
+          <div>
+            <h1>Student Directory</h1>
+            <p>Manage and view all registered students grouped by year.</p>
+          </div>
+        </div>
+
+        <div class="filters">
+          <div class="form-group" style="flex: 1; min-width: 250px;">
+            <label>Search Students</label>
+            <input type="text" id="searchInput" class="form-control" placeholder="Search by name, email or reg no...">
+          </div>
+          <div class="form-group">
+            <label>Year</label>
+            <select id="yearFilter" class="form-control">
+              <option value="all">All Years</option>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Show</label>
+            <select id="menteeFilter" class="form-control">
+              <option value="all">All Students</option>
+              <option value="mine">My Mentees</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="students-container">
+           <div style="text-align: center; padding: 3rem; color: var(--text-muted);">Loading students...</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    let allStudents = [];
+
+    async function fetchStudents() {
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const yearParam = urlParams.get('year');
+        if (yearParam) {
+          document.getElementById('yearFilter').value = yearParam;
+        }
+
+        allStudents = await API.get('/api/students');
+        renderStudents();
+      } catch (err) {
+        document.getElementById('students-container').innerHTML = '<div style="text-align: center; color: var(--status-late);">Failed to load students.</div>';
+      }
+    }
+
+    async function assignMentee(id) {
+      if (!confirm('Assign this student as your mentee?')) return;
+      try {
+        await API.post('/api/students/assign-mentee/' + id);
+        showToast('Student assigned successfully');
+        fetchStudents();
+      } catch (err) {
+        showToast('Failed to assign student', 'error');
+      }
+    }
+
+    async function unassignMentee(id) {
+      if (!confirm('Unassign this student?')) return;
+      try {
+        await API.post('/api/students/unassign-mentee/' + id);
+        showToast('Student unassigned');
+        fetchStudents();
+      } catch (err) {
+        showToast('Failed to unassign', 'error');
+      }
+    }
+
+    function renderStudents() {
+      const query = (document.getElementById('searchInput').value || "").toLowerCase();
+      const yearFilter = document.getElementById('yearFilter').value;
+      const menteeFilter = document.getElementById('menteeFilter').value;
+      const container = document.getElementById('students-container');
+      const currentUser = API.getUser();
+
+      const filtered = allStudents.filter(s => {
+        const matchesQuery = !query || 
+          (s.name || '').toLowerCase().includes(query) || 
+          (s.email || '').toLowerCase().includes(query) || 
+          (s.register_no || '').toLowerCase().includes(query);
+        const matchesYear = yearFilter === 'all' || String(s.year) === yearFilter;
+        
+        let matchesMentee = true;
+        if (menteeFilter === 'mine') matchesMentee = s.mentor_id === currentUser.id;
+        else if (menteeFilter === 'unassigned') matchesMentee = !s.mentor_id;
+
+        return matchesQuery && matchesYear && matchesMentee;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 3rem;">No students found.</div>';
+        return;
+      }
+
+      // Group by Year, then Section
+      const yearGroups = {};
+      filtered.forEach(s => {
+        const y = s.year || 'Unknown Year';
+        const sec = s.section || 'No Section';
+        if (!yearGroups[y]) yearGroups[y] = {};
+        if (!yearGroups[y][sec]) yearGroups[y][sec] = [];
+        yearGroups[y][sec].push(s);
+      });
+
+      const sortedYears = Object.keys(yearGroups).sort();
+      
+      container.innerHTML = sortedYears.map(y => {
+        const yearLabel = y === 'Unknown Year' ? y : (y + (y == 1 ? 'st' : y == 2 ? 'nd' : y == 3 ? 'rd' : 'th') + ' Year');
+        const sections = yearGroups[y];
+        const sortedSections = Object.keys(sections).sort();
+
+        return `
+          <div style="margin-bottom: 3rem;">
+            <h2 style="margin-bottom: 1.5rem; color: var(--primary); border-bottom: 2px solid var(--primary); padding-bottom: 5px;">${yearLabel}</h2>
+            ${sortedSections.map(sec => `
+              <div class="card animate-fade" style="margin-bottom: 1.5rem;">
+                <div class="card-title" style="display: flex; justify-content: space-between; align-items: center;">
+                  <span>Section: ${sec}</span>
+                  <span style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">${sections[sec].length} Students</span>
+                </div>
+                <div class="table-responsive">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Photo</th>
+                        <th>Name / Reg No</th>
+                        <th>Mentor</th>
+                        <th>Points</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${sections[sec].map(s => {
+                        const currentUser = API.getUser();
+                        const isMyMentee = s.mentor_id === currentUser.id;
+                        return `
+                        <tr>
+                          <td><div style="width: 32px; height: 32px; background: var(--bg-secondary); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--primary);">${s.name[0]}</div></td>
+                          <td>
+                            <div style="font-weight: 600;">${s.name}</div>
+                            <div style="font-size: 11px; color: var(--text-muted);">${s.register_no}</div>
+                          </td>
+                          <td>
+                            ${s.mentor_id ? 
+                              `<span style="font-size: 11px; ${isMyMentee ? 'color: var(--primary); font-weight: bold;' : 'color: var(--text-muted);'}">${isMyMentee ? 'Me' : s.mentor_name}</span>` : 
+                              '<span style="font-size: 11px; color: var(--status-late);">Unassigned</span>'
+                            }
+                          </td>
+                          <td><span style="font-weight: bold; color: var(--primary);">${s.points || 0}</span></td>
+                          <td>
+                            <div style="display: flex; gap: 5px;">
+                              <button onclick="showStudentInfo(${s.id})" class="btn btn-secondary btn-sm" style="font-size: 10px;">Info</button>
+                              ${isMyMentee ? 
+                                `<button onclick="unassignMentee(${s.id})" class="btn btn-sm" style="font-size: 10px; background: #fee2e2; color: #ef4444;">Unassign</button>` :
+                                (!s.mentor_id ? `<button onclick="assignMentee(${s.id})" class="btn btn-primary btn-sm" style="font-size: 10px;">Assign Me</button>` : '')
+                              }
+                            </div>
+                          </td>
+                        </tr>
+                      `}).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function showStudentInfo(studentId) {
+      try {
+        const s = await API.get('/api/students/' + studentId);
+        const modalId = 'studentInfoModal';
+        let modal = document.getElementById(modalId);
+        if (!modal) {
+          modal = document.createElement('div');
+          modal.id = modalId;
+          modal.className = 'modal';
+          Object.assign(modal.style, {
+            display: 'flex', position: 'fixed', zIndex: '1001', left: '0', top: '0',
+            width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.5)',
+            justifyContent: 'center', alignItems: 'center'
+          });
+          document.body.appendChild(modal);
+        }
+
+        modal.innerHTML = `
+          <div class="card animate-fade" style="width: 400px; padding: 2rem; position: relative;">
+            <button onclick="document.getElementById('${modalId}').style.display='none'" style="position: absolute; right: 15px; top: 15px; border: none; background: none; font-size: 20px; cursor: pointer;">&times;</button>
+            <h2 style="margin-top: 0;">Student Profile</h2>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 1.5rem;">
+              <div><strong>Name:</strong> ${s.name}</div>
+              <div><strong>Email:</strong> ${s.email}</div>
+              <div><strong>Register No:</strong> ${s.register_no}</div>
+              <div><strong>Department:</strong> ${s.department || 'N/A'}</div>
+              <div><strong>Year:</strong> ${s.year ? s.year + (s.year == 1 ? 'st' : s.year == 2 ? 'nd' : s.year == 3 ? 'rd' : 'th') + ' Year' : 'N/A'}</div>
+              <div><strong>Section:</strong> ${s.section || 'N/A'}</div>
+              <div><strong>Points:</strong> <span style="color: var(--primary); font-weight: bold;">${s.points}</span></div>
+              <div><strong>Joined:</strong> ${new Date(s.created_at).toLocaleDateString()}</div>
+            </div>
+            <button onclick="document.getElementById('${modalId}').style.display='none'" class="btn btn-primary" style="margin-top: 2rem; width: 100%;">Close</button>
+          </div>
+        `;
+        modal.style.display = 'flex';
+      } catch (e) {
+        showToast('Failed to load student info', 'error');
+      }
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderStudents);
+    document.getElementById('yearFilter').addEventListener('change', renderStudents);
+    document.getElementById('menteeFilter').addEventListener('change', renderStudents);
+
+    fetchStudents();
+  </script>
+</body>
+</html>
+

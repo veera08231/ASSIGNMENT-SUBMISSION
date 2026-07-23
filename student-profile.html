@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Profile - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <a href="student-dashboard.html">Dashboard</a>
+        <a href="student-assignments.html">View Assignments</a>
+        <a href="student-upload.html">Upload Assignment</a>
+        <a href="student-submissions.html">Submission Status</a>
+        <a href="project-feed.html">OD / Project Posts</a>
+        <a href="student-profile.html" class="active">Student Profile</a>
+        <a href="notifications.html">Notifications</a>
+        <a href="index.html">Logout</a>
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>Student Profile</h1>
+          <p>Your academic monitoring and submission history</p>
+        </div>
+
+        <div class="card" style="margin-bottom: 2rem; display: flex; gap: 2rem; align-items: center; flex-wrap: wrap;">
+          <div style="flex: 1;">
+            <div class="card-title">Student Information</div>
+            <h2 id="student-name" style="font-size: 1.5rem; margin-bottom: 5px; color: var(--primary);">Loading...</h2>
+            <p id="student-meta" style="color: var(--text-muted); font-size: 14px; margin-bottom: 10px;">ID: - | Dept: - | Year: - | Section: -</p>
+          </div>
+          <div style="text-align: right;">
+            <div class="card-title">Overall Performance</div>
+            <div id="badge-performance" class="badge" style="font-size: 1rem; padding: 6px 14px;">Loading</div>
+          </div>
+        </div>
+
+        <div class="card-grid" style="margin-bottom: 2rem;">
+          <div class="card">
+            <div class="card-title">Submission Stats</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 1rem;">
+              <div><small>Total:</small> <span id="sub-total">-</span></div>
+              <div><small>Accepted:</small> <span id="sub-accepted" style="color: var(--status-submitted)">-</span></div>
+              <div><small>Pending:</small> <span id="sub-pending" style="color: var(--status-pending)">-</span></div>
+              <div><small>Rejected:</small> <span id="sub-rejected" style="color: var(--status-late)">-</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">OD / Project Stats</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 1rem;">
+              <div><small>Total:</small> <span id="proj-total">-</span></div>
+              <div><small>Approved:</small> <span id="proj-approved" style="color: var(--status-submitted)">-</span></div>
+              <div><small>Pending:</small> <span id="proj-pending" style="color: var(--status-pending)">-</span></div>
+              <div><small>Rejected:</small> <span id="proj-rejected" style="color: var(--status-late)">-</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom: 1rem;">Submission & Activity Log</div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Topic / Activity</th>
+                  <th>Date</th>
+                  <th>Details</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody">
+                <tr><td colspan="4" style="text-align: center; color: var(--text-muted);">Loading log...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    (async function() {
+      try {
+        const user = API.getUser();
+        document.getElementById('student-name').textContent = user.name || 'Unknown Student';
+
+        // Get dashboard stats
+        const dash = await API.get('/api/dashboard/student');
+        
+        document.getElementById('student-meta').innerHTML = `
+          <div>Register No: ${user.register_no} | Dept: ${user.department} | Year: ${user.year} | Sec: ${user.section}</div>
+          <div style="margin-top: 5px; color: var(--primary); font-weight: 500;">
+            Mentor: ${dash.mentor_name || '<span style="color: var(--status-late)">Not Assigned</span>'}
+          </div>
+        `;
+        
+        // Performance
+        const badge = document.getElementById('badge-performance');
+        badge.textContent = `${dash.performanceStatus} (${dash.performancePerc}%)`;
+        badge.className = 'badge badge-' + dash.performanceStatus;
+
+        // Submission Stats
+        document.getElementById('sub-total').textContent = dash.total;
+        document.getElementById('sub-accepted').textContent = dash.submitted;
+        document.getElementById('sub-pending').textContent = dash.pending;
+        document.getElementById('sub-rejected').textContent = dash.late; // Using late as a proxy for 'missed/rejected' here
+
+        // Project Stats
+        if (dash.posts) {
+          document.getElementById('proj-total').textContent = dash.posts.total;
+          document.getElementById('proj-approved').textContent = dash.posts.approved;
+          document.getElementById('proj-pending').textContent = dash.posts.pending;
+          document.getElementById('proj-rejected').textContent = dash.posts.rejected;
+        }
+
+        // Load submission history
+        const subs = await API.get('/api/submissions');
+        const projects = await API.get('/api/projects');
+        const myProjects = projects.filter(p => p.student_id === user.id);
+
+        // Combine into one timeline
+        const combined = [
+          ...subs.map(s => ({ ...s, logType: 'Submission', title: s.assignment_title, date: s.submitted_at || s.created_at, details: `v${s.version}` })),
+          ...myProjects.map(p => ({ ...p, logType: 'Post', title: p.title, date: p.updated_at || p.created_at, details: p.type }))
+        ].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        const tbody = document.getElementById('history-tbody');
+        tbody.innerHTML = '';
+        if (combined.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No activity recorded yet.</td></tr>';
+        } else {
+          combined.forEach(item => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td>
+                <span style="font-size: 10px; text-transform: uppercase; color: var(--primary); display: block;">${item.logType}</span>
+                <strong>${item.title}</strong>
+              </td>
+              <td style="font-size: 13px;">${item.date ? new Date(item.date).toLocaleString() : 'N/A'}</td>
+              <td style="font-size: 13px; color: var(--text-muted);">${item.details}</td>
+              <td><span class="badge badge-${item.status}">${item.status.toUpperCase()}</span></td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>View Assignments - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <a href="student-dashboard.html">Dashboard</a>
+        <a href="student-assignments.html" class="active">View Assignments</a>
+        <a href="student-upload.html">Upload Assignment</a>
+        <a href="student-submissions.html">Submission Status</a>
+        <a href="project-feed.html">Project Feed</a>
+        <a href="student-profile.html">Student Profile</a>
+        <a href="notifications.html">Notifications</a>
+        <a href="index.html">Logout</a>
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>View Assignments</h1>
+          <p>Browse through available assignments, check deadlines, and submission status.</p>
+        </div>
+
+        <div class="filters">
+          <div class="form-group" style="flex: 1; min-width: 200px;">
+            <label for="filter-subject">Subject</label>
+            <select id="filter-subject" class="form-control">
+              <option value="">All subjects</option>
+              <option value="Database Systems">Database Systems</option>
+              <option value="Web Technologies">Web Technologies</option>
+              <option value="Operating Systems">Operating Systems</option>
+              <option value="Data Structures">Data Structures</option>
+            </select>
+          </div>
+          <div class="form-group" style="flex: 1; min-width: 200px;">
+            <label for="filter-status">Status</label>
+            <select id="filter-status" class="form-control">
+              <option value="">All statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="pending">Pending</option>
+              <option value="late">Late</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Assignment Title</th>
+                <th>Subject</th>
+                <th>Deadline</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="assignments-tbody">
+              <tr><td colspan="5" style="text-align: center;">Loading assignments...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    function fmt(d) { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+
+    function getBadge(a) {
+      if (a.submission_id) return '<span class="badge badge-submitted">SUBMITTED</span>';
+      const isLate = new Date(a.deadline) < new Date();
+      return isLate ? '<span class="badge badge-late">LATE</span>' : '<span class="badge badge-pending">PENDING</span>';
+    }
+
+    (async function() {
+      const tbody = document.getElementById('assignments-tbody');
+      try {
+        const list = await API.get('/api/assignments');
+        const subjectSelect = document.getElementById('filter-subject');
+        const statusSelect = document.getElementById('filter-status');
+
+        function render() {
+          const subValue = subjectSelect.value;
+          const stValue = statusSelect.value;
+          const now = new Date();
+
+          let filtered = list;
+          if (subValue) filtered = filtered.filter(a => a.subject === subValue);
+          
+          if (stValue === 'submitted') {
+            filtered = filtered.filter(a => a.submission_id);
+          } else if (stValue === 'pending') {
+            filtered = filtered.filter(a => !a.submission_id && new Date(a.deadline) >= now);
+          } else if (stValue === 'late') {
+            filtered = filtered.filter(a => !a.submission_id && new Date(a.deadline) < now);
+          }
+
+          tbody.innerHTML = filtered.length ? filtered.map(a => `
+            <tr>
+              <td><div style="font-weight: 600;">${a.title}</div><div style="font-size: 12px; color: var(--text-muted);">${a.description ? a.description.substring(0, 50) + '...' : ''}</div></td>
+              <td>${a.subject}</td>
+              <td>${fmt(a.deadline)}</td>
+              <td>${getBadge(a)}</td>
+              <td>
+                <a href="student-upload.html?id=${a.id}" class="btn ${a.submission_id ? 'btn-secondary' : 'btn-primary'} btn-sm">
+                  ${a.submission_id ? 'Review' : 'Upload'}
+                </a>
+              </td>
+            </tr>
+          `).join('') : '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem;">No assignments found for the current filters.</td></tr>';
+        }
+
+        subjectSelect.addEventListener('change', render);
+        statusSelect.addEventListener('change', render);
+        render();
+
+      } catch (e) {
+        console.error(e);
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--status-late);">Error loading assignments.</td></tr>';
+      }
+    })();
+  </script>
+</body>
+</html>
+

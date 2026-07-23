@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload Assignment - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <a href="student-dashboard.html">Dashboard</a>
+        <a href="student-assignments.html">View Assignments</a>
+        <a href="student-upload.html" class="active">Upload Assignment</a>
+        <a href="student-submissions.html">Submission Status</a>
+        <a href="project-feed.html">Project Feed</a>
+        <a href="student-profile.html">Student Profile</a>
+        <a href="notifications.html">Notifications</a>
+        <a href="index.html">Logout</a>
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>Upload Assignment</h1>
+          <p>Submit your assignment files here. You can also re-submit to update your work.</p>
+        </div>
+
+        <div class="card" id="assignment-card" style="max-width: 600px; margin-bottom: 1.5rem;">
+          <div id="loading">Loading assignment details...</div>
+        </div>
+
+        <div class="card animate-fade" id="upload-card" style="max-width: 600px; display: none;">
+          <form id="upload-form">
+            <input type="hidden" name="assignment_id" id="assignment_id">
+            <input type="hidden" name="allow_duplicate" id="allow_duplicate" value="false">
+            
+            <div class="form-group">
+              <label>Assignment File</label>
+              <div id="drop-zone" class="drop-zone animate-fade">
+                <span style="font-size: 2rem;">📁</span>
+                <p style="margin-top: 10px;">Drag & drop your file here or <strong>click to browse</strong></p>
+                <div id="selected-file" style="margin-top: 10px; font-weight: 700; color: var(--primary); display: none;"></div>
+              </div>
+              <input type="file" id="file" name="file" style="display: none;" accept=".pdf,.doc,.docx,.zip" required>
+              <div id="duplicate-warning" style="display: none; color: var(--status-late); font-size: 13px; font-weight: 600; margin-top: 8px;">
+                ⚠️ Possible duplicate submission detected! If you are sure, click "Submit Anyway".
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="video_link">Video Link (Optional)</label>
+              <input type="url" id="video_link" name="video_link" class="form-control" placeholder="https://youtube.com/...">
+            </div>
+
+            <div class="form-group">
+              <label for="partners">Partners (Register Nos, comma separated)</label>
+              <input type="text" id="partners" name="partners" class="form-control" placeholder="e.g. 20CS002, 20CS003">
+            </div>
+
+            <div id="ai-suggestion" style="display: none; background: rgba(79, 70, 229, 0.05); padding: 12px; border-radius: var(--radius-sm); margin: 1.5rem 0; border: 1px dashed var(--primary);">
+              <div style="font-size: 12px; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 5px;">Smart Suggestion ✨</div>
+              <div id="ai-text" style="font-size: 14px; font-weight: 500;"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="notes">Notes to Staff (Optional)</label>
+              <textarea id="notes" name="notes" class="form-control" placeholder="Add any comments about your submission..." style="min-height: 100px;"></textarea>
+            </div>
+
+            <div id="draft-status" style="font-size: 12px; color: var(--text-muted); opacity: 0; transition: opacity 0.3s; margin-bottom: 10px; text-align: right;">Draft saved locally!</div>
+
+            <div style="display: flex; gap: 10px;">
+              <button type="submit" id="submit-btn" class="btn btn-primary" style="flex: 1;">Submit Assignment</button>
+              <button type="button" id="submit-anyway-btn" class="btn btn-warning" style="display: none; flex: 1;">Submit Anyway</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card" id="last-card" style="max-width: 600px; margin-top: 1.5rem; display: none;">
+          <div class="card-title">Latest Submission</div>
+          <div id="last-upload" style="font-size: 14px; color: var(--text-muted);">No previous upload for this assignment.</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    const params = new URLSearchParams(location.search);
+    const assignmentId = params.get('id');
+
+    if (!assignmentId) {
+      document.getElementById('assignment-card').innerHTML = '<p>Please select an assignment from the <a href="student-assignments.html" style="text-decoration: underline;">Assignments list</a>.</p>';
+    } else {
+      (async function() {
+        try {
+          const a = await API.get('/api/assignments/' + assignmentId);
+          const card = document.getElementById('assignment-card');
+          card.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+              <div>
+                <h3 style="margin-bottom: 4px;">${a.title}</h3>
+                <div style="color: var(--primary); font-weight: 600; font-size: 14px;">${a.subject}</div>
+              </div>
+              <div style="text-align: right;">
+                <div class="card-title">Deadline</div>
+                <div style="font-size: 14px; font-weight: 600;">${new Date(a.deadline).toLocaleString()}</div>
+              </div>
+            </div>
+            <p style="margin-top: 1rem; font-size: 14px; color: var(--text-muted);">${a.description || 'No description provided.'}</p>
+          `;
+          
+          document.getElementById('assignment_id').value = a.id;
+          document.getElementById('upload-card').style.display = 'block';
+          document.getElementById('last-card').style.display = 'block';
+          
+          const subs = await API.get('/api/submissions');
+          const mine = subs.find(s => s.assignment_id == assignmentId && s.submitted_at);
+          if (mine) {
+            document.getElementById('last-upload').innerHTML = `
+              <div style="margin-top: 8px;">
+                <strong>Date:</strong> ${new Date(mine.submitted_at).toLocaleString()}<br>
+                <strong>Status:</strong> <span class="badge badge-${mine.status}">${mine.status.toUpperCase()}</span><br>
+                <strong>Version:</strong> v${mine.version || 1}
+              </div>
+            `;
+          }
+        } catch (e) {
+          console.error(e);
+          document.getElementById('loading').textContent = 'Error: Assignment not found or access denied.';
+        }
+      })();
+    }
+
+    const uploadForm = document.getElementById('upload-form');
+    const submitBtn = document.getElementById('submit-btn');
+    const anywayBtn = document.getElementById('submit-anyway-btn');
+    const duplicateWarn = document.getElementById('duplicate-warning');
+
+    // Auto-save Draft Logic
+    const draftKey = `draft_${assignmentId}`;
+    function saveDraft() {
+      const data = {
+        video_link: document.getElementById('video_link').value,
+        partners: document.getElementById('partners').value,
+        notes: document.getElementById('notes').value
+      };
+      localStorage.setItem(draftKey, JSON.stringify(data));
+      const status = document.getElementById('draft-status');
+      status.style.opacity = '1';
+      setTimeout(() => status.style.opacity = '0', 2000);
+    }
+
+    function loadDraft() {
+       const saved = localStorage.getItem(draftKey);
+       if (saved) {
+         const data = JSON.parse(saved);
+         document.getElementById('video_link').value = data.video_link || '';
+         document.getElementById('partners').value = data.partners || '';
+         document.getElementById('notes').value = data.notes || '';
+       }
+    }
+
+    ['video_link', 'partners', 'notes'].forEach(id => {
+      document.getElementById(id).addEventListener('input', saveDraft);
+    });
+
+    // Initialize Drag & Drop
+    initFileUpload('drop-zone', 'file', (file) => {
+      document.getElementById('selected-file').style.display = 'block';
+      document.getElementById('selected-file').textContent = 'Selected: ' + file.name;
+      
+      // Trigger AI Suggestion
+      document.getElementById('ai-suggestion').style.display = 'block';
+      document.getElementById('ai-text').textContent = 'Analyzing file...';
+      setTimeout(() => {
+        const tip = aiTips[Math.floor(Math.random() * aiTips.length)];
+        document.getElementById('ai-text').textContent = tip;
+      }, 1000);
+    });
+
+    document.getElementById('file').addEventListener('change', (e) => {
+      if (e.target.files.length > 0) {
+        document.getElementById('selected-file').style.display = 'block';
+        document.getElementById('selected-file').textContent = 'Selected: ' + e.target.files[0].name;
+        
+        document.getElementById('ai-suggestion').style.display = 'block';
+        document.getElementById('ai-text').textContent = 'Analyzing...';
+        setTimeout(() => {
+          const tip = aiTips[Math.floor(Math.random() * aiTips.length)];
+          document.getElementById('ai-text').textContent = tip;
+        }, 1200);
+      }
+    });
+
+    const aiTips = [
+      "Improve formatting for better readability.",
+      "Add more explanation in the comments section.",
+      "Ensure all project dependencies are bundled in the .zip.",
+      "Consider adding a README file for instructions.",
+      "Check that your registration number is on the cover page.",
+      "Deadline check: You are submitting well within the timeframe! 🚀"
+    ];
+
+    async function submitForm(allowDuplicate = false) {
+      const formData = new FormData(uploadForm);
+      if (allowDuplicate) formData.set('allow_duplicate', 'true');
+      
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Uploading...';
+      anywayBtn.disabled = true;
+
+      try {
+        await API.post('/api/submissions', formData, true);
+        localStorage.removeItem(draftKey); // Clear draft on success
+        alert('Assignment submitted successfully!');
+        location.href = 'student-submissions.html';
+      } catch (err) {
+        if (err.status === 409 && err.duplicate) {
+          duplicateWarn.style.display = 'block';
+          anywayBtn.style.display = 'inline-flex';
+          submitBtn.style.display = 'none';
+        } else {
+          alert('Upload failed: ' + (err.error || 'Server error'));
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Assignment';
+        anywayBtn.disabled = false;
+      }
+    }
+
+    // Call loadDraft when ready
+    setTimeout(loadDraft, 500);
+
+    uploadForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitForm(false);
+    });
+
+    anywayBtn.addEventListener('click', () => {
+      submitForm(true);
+    });
+  </script>
+</body>
+</html>
+

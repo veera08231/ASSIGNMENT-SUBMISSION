@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notifications & Alerts - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <a href="student-dashboard.html">Dashboard</a>
+        <a href="student-assignments.html">View Assignments</a>
+        <a href="student-upload.html">Upload Assignment</a>
+        <a href="student-submissions.html">Submission Status</a>
+        <a href="project-feed.html">Project Feed</a>
+        <a href="student-profile.html">Student Profile</a>
+        <a href="notifications.html" class="active">Notifications</a>
+        <a href="index.html">Logout</a>
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>Notifications & Alerts</h1>
+          <p>Stay updated with assignment deadlines, review statuses, and system announcements.</p>
+        </div>
+
+        <div class="card" id="notifications-container" style="max-width: 800px; padding: 0;">
+          <div id="notifications-list">
+            <div style="padding: 2rem; text-align: center; color: var(--text-muted);">
+              Loading notifications...
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    (async function() {
+      const listEl = document.getElementById('notifications-list');
+      try {
+        const list = await API.get('/api/notifications');
+        
+        if (list.length === 0) {
+          listEl.innerHTML = `
+            <div style="padding: 3rem; text-align: center; color: var(--text-muted);">
+              <div style="font-size: 2rem; margin-bottom: 1rem;">🔔</div>
+              <h3>No new notifications</h3>
+              <p>You're all caught up! Check back later for updates.</p>
+            </div>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = list.map(n => {
+          const badgeClass = { reminder: 'badge-pending', late: 'badge-late', info: 'badge-accepted' }[n.type] || 'badge-submitted';
+          const icon = { reminder: '⏰', late: '🚩', info: 'ℹ️' }[n.type] || '📧';
+          
+          return `
+            <div style="padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; gap: 1rem; align-items: flex-start; transition: background 0.2s;" onmouseover="this.style.background='#F9FAFB'" onmouseout="this.style.background='transparent'">
+              <div style="font-size: 1.25rem;">${icon}</div>
+              <div style="flex: 1;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                  <span class="badge ${badgeClass}">${n.type.toUpperCase()}</span>
+                  <span style="font-size: 11px; color: var(--text-muted); font-weight: 500;">Recently</span>
+                </div>
+                <div style="font-size: 14px; font-weight: 500; color: var(--text); line-height: 1.5;">${n.text}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        
+        // Remove bottom border from last item
+        if (listEl.lastElementChild) listEl.lastElementChild.style.borderBottom = 'none';
+
+      } catch (e) {
+        listEl.innerHTML = '<div style="padding: 2rem; text-align: center; color: var(--status-late);">Failed to load notifications. Please refresh the page.</div>';
+      }
+    })();
+  </script>
+</body>
+</html>
+

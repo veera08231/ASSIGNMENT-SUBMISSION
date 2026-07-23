@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Feed - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <a href="student-dashboard.html">Dashboard</a>
+        <a href="student-assignments.html">View Assignments</a>
+        <a href="student-upload.html">Upload Assignment</a>
+        <a href="student-submissions.html">Submission Status</a>
+        <a href="project-feed.html" class="active">OD / Project Posts</a>
+        <a href="student-profile.html">Student Profile</a>
+        <a href="notifications.html">Notifications</a>
+        <a href="index.html">Logout</a>
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Student Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>OD / Project Posts</h1>
+          <p>Request OD permissions or share your project milestones.</p>
+        </div>
+
+        <div class="card" style="margin-bottom: 2rem;">
+          <div class="card-title" id="form-title" style="margin-bottom: 1.5rem;">Create New Post</div>
+          <form id="project-form" style="display: flex; flex-direction: column; gap: 1rem;">
+            <input type="hidden" id="proj-id">
+            <div class="form-grid" style="display: grid; grid-template-columns: 1fr 2fr; gap: 1rem;">
+              <div class="form-group" style="margin: 0;">
+                <label>Post Type</label>
+                <select id="proj-type" class="form-control" required>
+                  <option value="Project">Project Showcase</option>
+                  <option value="OD">OD / Event Request</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label>Title</label>
+                <input type="text" id="proj-title" class="form-control" placeholder="e.g. Smart Irrigation System" required>
+              </div>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label>Description</label>
+              <textarea id="proj-desc" class="form-control" style="min-height: 100px;" placeholder="Details about your project or event..." required></textarea>
+            </div>
+            <div class="form-group" style="margin: 0;">
+              <label>Relevant Link (GitHub, Drive, or Event URL)</label>
+              <input type="url" id="proj-link" class="form-control" placeholder="https://...">
+            </div>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <button type="submit" id="submit-btn" class="btn btn-primary">Submit Post</button>
+              <button type="button" id="cancel-edit" class="btn btn-secondary" style="display: none;">Cancel Edit</button>
+            </div>
+            <div id="proj-message" style="display: none; font-weight: 600; padding: 0.5rem; border-radius: 8px;"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="flex-between" style="margin-bottom: 1.5rem;">
+            <div class="card-title">Recent Activity</div>
+            <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <input type="text" id="search-feed" class="form-control" placeholder="Search..." style="width: 200px;">
+              <select id="status-feed" class="form-control" style="width: 140px;">
+                <option value="">All Status</option>
+                <option value="approved">Approved</option>
+                <option value="pending">Pending</option>
+                <option value="rejected">Rejected</option>
+                <option value="resubmit">Resubmit</option>
+              </select>
+              <button id="refresh-btn" class="btn btn-secondary" style="padding: 10px 15px;">🔍</button>
+            </div>
+          </div>
+          <div id="feed-container">
+            <p style="color: var(--text-muted);">Loading activity feed...</p>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth('student')) throw new Error('redirect');
+
+    const feedContainer = document.getElementById('feed-container');
+    const projectForm = document.getElementById('project-form');
+    const searchInp = document.getElementById('search-feed');
+    const statusFilt = document.getElementById('status-feed');
+    const submitBtn = document.getElementById('submit-btn');
+    const cancelEdit = document.getElementById('cancel-edit');
+    const currentUserId = API.getUser().id;
+
+    async function loadProjects() {
+      try {
+        const q = searchInp.value;
+        const status = statusFilt.value;
+        let url = `/api/projects?1=1`;
+        if (q) url += `&q=${encodeURIComponent(q)}`;
+        if (status) url += `&status=${status}`;
+
+        const projects = await API.get(url);
+        
+        feedContainer.innerHTML = '';
+        if (projects.length === 0) {
+          feedContainer.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem;">No posts found. Start sharing!</p>';
+        } else {
+          projects.forEach(p => {
+            const isOwner = p.student_id === currentUserId;
+            const div = document.createElement('div');
+            div.className = 'card animate-fade';
+            div.style.marginBottom = '1.5rem';
+            
+            const pJson = JSON.stringify(p).replace(/"/g, '&quot;');
+            
+            div.innerHTML = `
+              <div class="flex-between">
+                <div>
+                  <span class="badge badge-${p.type === 'OD' ? 'late' : 'submitted'}">${p.type}</span>
+                  <span class="badge badge-${p.status}">${p.status.toUpperCase()}</span>
+                  <h3 style="margin: 0.5rem 0;">${p.title} <small style="color:var(--text-muted); font-weight:400;">(v${p.version})</small></h3>
+                </div>
+                <div>
+                  ${isOwner ? `<button class="btn btn-secondary btn-sm" onclick="handleEdit('${pJson}')">Edit / Resubmit</button>` : ''}
+                </div>
+              </div>
+              <div class="project-author">By <strong>${p.student_name}</strong> • ${new Date(p.updated_at || p.created_at).toLocaleString()}</div>
+              <div class="project-desc" style="margin: 1rem 0; line-height: 1.6; color: var(--text);">${p.description || ''}</div>
+              ${p.link ? `<a href="${p.link}" target="_blank" class="btn btn-secondary btn-sm" style="margin-bottom: 1rem;">View Attachment &rarr;</a>` : ''}
+              
+              <div class="flex-between" style="border-top: 1px solid var(--border); padding-top: 1rem; margin-top: 1rem;">
+                <div style="display: flex; gap: 8px;">
+                  <button class="btn btn-secondary btn-sm react-btn" data-id="${p.id}" data-type="like">👍 <span class="count">${p.likes || 0}</span></button>
+                  <button class="btn btn-secondary btn-sm react-btn" data-id="${p.id}" data-type="love">❤️</button>
+                  <button class="btn btn-secondary btn-sm react-btn" data-id="${p.id}" data-type="wow">😮</button>
+                </div>
+                ${p.feedback ? `<div style="font-size: 11px; color: var(--primary); font-weight:700;">STAFF REVIEWED</div>` : ''}
+              </div>
+              ${p.feedback ? `<div style="margin-top: 0.5rem; padding: 0.5rem; background: rgba(99, 102, 241, 0.05); border-radius: 4px; font-size: 13px;"><strong>Feedback:</strong> ${p.feedback}</div>` : ''}
+            `;
+            feedContainer.appendChild(div);
+          });
+          
+          document.querySelectorAll('.react-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+              const id = btn.getAttribute('data-id');
+              const type = btn.getAttribute('data-type');
+              try {
+                const res = await API.post(`/api/interactions/projects/${id}/react`, { type });
+                if (res.action) showToast(`Reaction ${res.action}!`, 'success');
+                loadProjects();
+              } catch(err) { showToast('Reaction failed', 'error'); }
+            });
+          });
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    window.handleEdit = function(pJson) {
+      const p = JSON.parse(pJson.replace(/&quot;/g, '"'));
+      document.getElementById('form-title').textContent = 'Resubmit Post';
+      document.getElementById('proj-id').value = p.id;
+      document.getElementById('proj-type').value = p.type;
+      document.getElementById('proj-title').value = p.title;
+      document.getElementById('proj-desc').value = p.description;
+      document.getElementById('proj-link').value = p.link || '';
+      submitBtn.textContent = 'Update & Resubmit';
+      cancelEdit.style.display = 'inline-block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    cancelEdit.addEventListener('click', () => {
+      projectForm.reset();
+      document.getElementById('proj-id').value = '';
+      document.getElementById('form-title').textContent = 'Create New Post';
+      submitBtn.textContent = 'Submit Post';
+      cancelEdit.style.display = 'none';
+    });
+
+    projectForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        type: document.getElementById('proj-type').value,
+        title: document.getElementById('proj-title').value,
+        description: document.getElementById('proj-desc').value,
+        link: document.getElementById('proj-link').value
+      };
+      
+      const id = document.getElementById('proj-id').value;
+      
+      try {
+        submitBtn.disabled = true;
+        if (id) {
+          await API.request('PUT', `/api/projects/${id}`, payload);
+          showToast('Post updated!', 'success');
+        } else {
+          await API.post('/api/projects', payload);
+          showToast('Post created!', 'success');
+        }
+        
+        projectForm.reset();
+        cancelEdit.click();
+        loadProjects();
+      } catch (err) {
+        showToast(err.error || 'Failed to submit post', 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('refresh-btn').addEventListener('click', loadProjects);
+    loadProjects();
+  </script>
+</body>
+</html>
+

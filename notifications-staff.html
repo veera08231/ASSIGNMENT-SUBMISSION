@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff Notifications - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar">
+      <div class="sidebar-brand">BETA</div>
+      <nav class="sidebar-nav">
+        <!-- Links will be dynamically injected by main.js -->
+      </nav>
+    </aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="topbar-menu-btn" aria-label="Toggle menu">&#9776;</button>
+        <span>Staff Portal</span>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>Staff Notifications</h1>
+          <p>System alerts and assignment submission notifications.</p>
+        </div>
+
+        <div class="card" id="notifications-container" style="max-width: 800px; padding: 0;">
+          <div id="notifications-list">
+            <div style="padding: 2rem; text-align: center; color: var(--text-muted);">
+              Loading notifications...
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    (async function() {
+      const listEl = document.getElementById('notifications-list');
+      try {
+        const list = await API.get('/api/notifications');
+        
+        if (list.length === 0) {
+          listEl.innerHTML = `
+            <div style="padding: 3rem; text-align: center; color: var(--text-muted);">
+              <div style="font-size: 2rem; margin-bottom: 1rem;">🔔</div>
+              <h3>No new notifications</h3>
+              <p>You're all caught up with management alerts.</p>
+            </div>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = list.map(n => {
+          const badgeClass = { reminder: 'badge-pending', late: 'badge-late', info: 'badge-accepted' }[n.type] || 'badge-submitted';
+          const icon = { reminder: '⏰', late: '🚩', info: 'ℹ️' }[n.type] || '📧';
+          
+          return `
+            <div style="padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; gap: 1rem; align-items: flex-start; transition: background 0.2s;" onmouseover="this.style.background='#F9FAFB'" onmouseout="this.style.background='transparent'">
+              <div style="font-size: 1.25rem;">${icon}</div>
+              <div style="flex: 1;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                  <span class="badge ${badgeClass}">${n.type.toUpperCase()}</span>
+                  <span style="font-size: 11px; color: var(--text-muted); font-weight: 500;">Recently</span>
+                </div>
+                <div style="font-size: 14px; font-weight: 500; color: var(--text); line-height: 1.5;">${n.text}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        
+        if (listEl.lastElementChild) listEl.lastElementChild.style.borderBottom = 'none';
+
+      } catch (e) {
+        listEl.innerHTML = '<div style="padding: 2rem; text-align: center; color: var(--status-late);">Failed to load notifications.</div>';
+      }
+    })();
+  </script>
+</body>
+</html>
+

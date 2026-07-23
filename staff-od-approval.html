@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Staff OD Approval Panel - BETA</title>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <style>
+    .status-badge { padding: 0.25rem 0.75rem; border-radius: 50px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-approved { background: #d1fae5; color: #065f46; }
+    .status-rejected { background: #fee2e2; color: #991b1b; }
+    
+    .approval-table-container { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    .approval-table { width: 100%; border-collapse: collapse; }
+    .approval-table th { background: #f9fafb; color: #6b7280; font-size: 12px; font-weight: 600; text-transform: uppercase; padding: 1rem; border-bottom: 1px solid #e5e7eb; text-align: left; }
+    .approval-table td { padding: 1rem; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
+    
+    .student-info { display: flex; align-items: center; gap: 0.75rem; }
+    .student-avatar { height: 32px; width: 32px; background: #eff6ff; color: var(--primary); display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700; font-size: 13px; }
+    .student-name { font-weight: 600; color: #111827; }
+    .student-id { font-size: 11px; color: #6b7280; }
+    
+    .action-btn { padding: 0.5rem 1rem; border-radius: 6px; font-size: 12px; font-weight: 600; border: none; cursor: pointer; transition: all 0.2s; }
+    .btn-approve { background: #059669; color: white; }
+    .btn-approve:hover { background: #047857; }
+    .btn-reject { background: #dc2626; color: white; }
+    .btn-reject:hover { background: #b91c1c; }
+    
+    .filter-bar { display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .search-input { padding: 0.6rem 1rem; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 14px; width: 300px; flex-grow: 1; outline: none; transition: border 0.2s; }
+    .search-input:focus { border-color: var(--primary); }
+    .filter-select { padding: 0.6rem 1rem; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 14px; outline: none; }
+    
+    .od-details { font-size: 13px; color: #4b5563; }
+    .od-reason { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .od-proof-btn { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 11px; color: var(--primary); font-weight: 700; text-decoration: none; margin-top: 0.25rem; }
+    
+    /* Stats grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-bottom: 2rem; }
+    @media (max-width: 1024px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } }
+    .stat-card { background: white; padding: 1.5rem; border-radius: 12px; border: 1px solid #e5e7eb; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); }
+    .stat-label { font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase; }
+    .stat-value { font-size: 24px; font-weight: 700; color: #111827; margin: 0.25rem 0; }
+  </style>
+  <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="mainSidebar"></aside>
+    <div class="main-wrapper">
+      <header class="topbar">
+        <span>Staff OD Approval Portal</span>
+        <div class="user-info" id="userInfo"></div>
+      </header>
+      <main class="content">
+        <div class="page-header">
+          <h1>On-Duty Requests Management</h1>
+          <p>Review and verify students' On-Duty applications.</p>
+        </div>
+
+        <div class="stats-grid" id="odStats">
+          <div class="stat-card">
+            <div class="stat-label">Pending Requests</div>
+            <div class="stat-value" id="stats-pending">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Approved Today</div>
+            <div class="stat-value" id="stats-approved">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Requests</div>
+            <div class="stat-value" id="stats-total">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Rejected Requests</div>
+            <div class="stat-value" id="stats-rejected">0</div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="text" id="searchInput" class="search-input" placeholder="Search by student name or register no...">
+          <select id="statusFilter" class="filter-select">
+            <option value="all">All Status</option>
+            <option value="pending" selected>Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <button id="refreshBtn" class="btn btn-secondary">Refresh</button>
+        </div>
+
+        <div class="approval-table-container">
+          <table class="approval-table" id="odTable">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>OD Details</th>
+                <th>Reason</th>
+                <th>Proof</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="odRows">
+              <tr><td colspan="6" class="text-center" style="padding: 3rem;">Loading OD requests...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    if (!API.requireAuth(['staff', 'mentor'])) throw new Error('redirect');
+
+    document.getElementById('userInfo').innerHTML = `<span>${API.getUser().name} (Faculty)</span>`;
+
+    let allODs = [];
+
+    async function fetchAllODs() {
+      const status = document.getElementById('statusFilter').value;
+      const search = document.getElementById('searchInput').value;
+      try {
+        const ods = await API.get(`/api/od/all?status=${status}&search=${search}`);
+        allODs = ods;
+        renderODs();
+        updateStats(ods);
+      } catch (err) {
+        document.getElementById('odRows').innerHTML = '<tr><td colspan="6" class="text-center" style="color: var(--status-late);">Failed to load data.</td></tr>';
+      }
+    }
+
+    function renderODs() {
+      const rows = document.getElementById('odRows');
+      if (allODs.length === 0) {
+        rows.innerHTML = '<tr><td colspan="6" class="text-center" style="padding: 3rem; color: var(--text-muted);">No OD requests found.</td></tr>';
+        return;
+      }
+
+      rows.innerHTML = allODs.map(od => `
+        <tr class="animate-fade">
+          <td>
+            <div class="student-info">
+              <div class="student-avatar" style="background: var(--bg-card); border: 1px solid var(--border);">${od.student_name.slice(0, 1).toUpperCase()}</div>
+              <div>
+                <div class="student-name">${od.student_name}</div>
+                <div class="student-id">${od.register_no} | ${od.department} ${od.year}yr</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="od-details">
+              <strong>${od.event_name}</strong><br>
+              <div style="font-size: 11px; margin-top: 2px; color: var(--text-muted);">
+                📅 ${new Date(od.from_date).toLocaleDateString()} - ${new Date(od.to_date).toLocaleDateString()}
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="od-reason" style="font-size: 13px; color: var(--text-muted); max-width: 250px;" title="${od.reason}">${od.reason}</div>
+          </td>
+          <td>
+            <div style="display: flex; gap: 0.5rem;">
+              ${od.proof_link ? `<a href="${od.proof_link}" target="_blank" class="btn btn-secondary btn-sm" style="font-size: 10px;">🔗 Link</a>` : ''}
+              ${od.proof_file ? `<button onclick="previewFile('${od.proof_file}', 'OD PROOF - ${od.student_name}')" class="btn btn-secondary btn-sm" style="font-size: 10px;">📄 View</button>` : ''}
+            </div>
+          </td>
+          <td>
+            <span class="badge badge-${od.status}">${od.status.toUpperCase()}</span>
+          </td>
+          <td>
+            ${od.status === 'pending' ? `
+              <div style="display: flex; gap: 0.5rem;">
+                <button onclick="handleAction(${od.id}, 'approved')" class="btn btn-primary btn-sm">Approve</button>
+                <button onclick="handleAction(${od.id}, 'rejected')" class="btn btn-secondary btn-sm" style="background: rgba(239, 68, 68, 0.1); color: var(--status-late);">Reject</button>
+              </div>
+            ` : `<span style="font-size: 11px; color:var(--text-muted); font-weight:600;">ALREADY HANDLED</span>`}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updateStats(ods) {
+      animateCount(document.getElementById('stats-total'), ods.length);
+      animateCount(document.getElementById('stats-pending'), ods.filter(o => o.status === 'pending').length);
+      animateCount(document.getElementById('stats-approved'), ods.filter(o => o.status === 'approved').length);
+      animateCount(document.getElementById('stats-rejected'), ods.filter(o => o.status === 'rejected').length);
+    }
+
+    async function handleAction(id, status) {
+      let feedback = "";
+      if (status === 'rejected') {
+        feedback = prompt('Please provide feedback/reason for rejection:');
+        if (feedback === null) return;
+      } else {
+        feedback = prompt('Optional feedback or notes (Leave blank for none):');
+        if (feedback === null) feedback = "";
+      }
+
+      try {
+        await API.patch(`/api/od/${id}/status`, { status, feedback });
+        showToast(`OD Request ${status.toUpperCase()}!`, 'success');
+        fetchAllODs();
+      } catch (err) {
+        showToast(err.error || 'Failed to update status', 'error');
+      }
+    }
+
+    document.getElementById('statusFilter').addEventListener('change', fetchAllODs);
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      clearTimeout(this.searchTimeout);
+      this.searchTimeout = setTimeout(fetchAllODs, 400);
+    });
+    document.getElementById('refreshBtn').addEventListener('click', fetchAllODs);
+
+    fetchAllODs();
+  </script>
+</body>
+</html>
+
